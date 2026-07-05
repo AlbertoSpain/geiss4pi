@@ -49,15 +49,29 @@ the same keyboard navigates:
 | `Esc` | Close menu |
 
 Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Auto Director**
-(Off / On), **Show Tutorial**, **Close**. Audio *source* (synthetic / capture / PipeWire)
-is chosen at launch (`--audio`) and isn't hot-swappable yet -- see docs/roadmap.md.
+(Off / On), **Replay Setup Wizard**, **Close**. Audio *source* (synthetic / capture /
+PipeWire) is chosen at launch (`--audio`) and isn't hot-swappable yet -- see
+docs/roadmap.md.
 
 ## First-boot setup wizard
 
-A distinct graphical screen (dimmed backdrop, centered card, accent bar, progress dots --
-not an ASCII overlay) shown once on first boot (and from *Menu → Show Tutorial*), walking
-through the controls above one step per screen; **press any key to advance**. It won't
-reappear automatically once completed (tracked in the persisted config,
-docs/architecture.md#ui). This is our own in-app wizard, separate from and in addition to
-any OS-level first-boot customization (hostname/Wi-Fi/SSH) done via Raspberry Pi
-Imager's own dialog when flashing the card -- that's a different tool we don't control.
+A dedicated, **full-screen takeover** shown once on first boot (and replayable from
+*Menu → Replay Setup Wizard*) -- modeled after RetroPie/EmulationStation's first-run
+configuration UI. It is a genuinely separate screen from the visualizer: while it's
+active, the live audio-reactive visualization is **not rendered at all** (no dimmed
+backdrop, no blending) -- it's its own background, its own card UI, and only when it
+finishes does the process hand off to normal visualization. This was a deliberate fix:
+an earlier version drew the wizard as a dimmed overlay on top of the running
+visualizer, which contradicted the "no text during normal visualization" rule and
+didn't match the intended appliance-boot experience.
+
+Each step mixes **configuration** and **explanation** in one linear flow (unlike a
+pure text tutorial): some steps are plain info (any key advances), others are
+interactive (`←`/`→` change a setting live, `Enter`/`Space` confirms and advances) --
+e.g. the Audio Output and Auto Director steps actually set those options, the same
+logic the settings menu itself uses. `Esc` skips the remainder of the wizard at any
+time. It won't reappear automatically once completed (tracked in the persisted
+config, docs/architecture.md#ui). This is our own in-app wizard, separate from and in
+addition to any OS-level first-boot customization (hostname/Wi-Fi/SSH) done via
+Raspberry Pi Imager's own dialog when flashing the card -- that's a different tool we
+don't control.

@@ -5,6 +5,7 @@
 #include "audio/SyntheticSource.h"
 #include "control/Control.h"
 #include "director/Director.h"
+#include "gfx/GlHeaders.h"
 #include "gfx/Renderer.h"
 #include "gfx/SdlGlContext.h"
 #include "scene/Preset.h"
@@ -170,40 +171,51 @@ int main(int argc, char** argv) {
     }
 
     Overlay overlay;
+
+    // Shared config actions, reused by both the settings menu (Esc, in-session)
+    // and the first-boot setup wizard (full-takeover, docs/controls.md
+    // #first-boot-setup-wizard) -- "configure" and "explain" are the same
+    // action taken from two different entry points, not two implementations.
+    auto outputOnChange = [&config, &configPath](int idx) {
+#if defined(__linux__)
+        AudioOutputMode m = idx == 0 ? AudioOutputMode::Hdmi : idx == 1 ? AudioOutputMode::Jack
+                                                                        : AudioOutputMode::Both;
+        AudioOutput::configureOutput(m);
+#endif
+        config.audioOutput = idx == 0 ? "hdmi" : idx == 1 ? "jack" : "both";
+        config.save(configPath);
+    };
+    int outputSelected = outputMode == "hdmi" ? 0 : outputMode == "jack" ? 1 : 2;
+
+    auto directorOnChange = [&director, &config, &configPath](int idx) {
+        director.setEnabled(idx == 1);
+        config.directorEnabled = (idx == 1);
+        config.save(configPath);
+    };
+    int directorSelected = config.directorEnabled ? 1 : 0;
+
     std::vector<MenuItem> menuItems;
     {
         MenuItem outputItem;
         outputItem.label = "Audio Output";
         outputItem.options = {"HDMI", "Jack", "Both"};
-        outputItem.selected = outputMode == "hdmi" ? 0 : outputMode == "jack" ? 1 : 2;
-        outputItem.onChange = [&config, &configPath](int idx) {
-#if defined(__linux__)
-            AudioOutputMode m = idx == 0 ? AudioOutputMode::Hdmi : idx == 1 ? AudioOutputMode::Jack
-                                                                            : AudioOutputMode::Both;
-            AudioOutput::configureOutput(m);
-#endif
-            config.audioOutput = idx == 0 ? "hdmi" : idx == 1 ? "jack" : "both";
-            config.save(configPath);
-        };
+        outputItem.selected = outputSelected;
+        outputItem.onChange = outputOnChange;
         menuItems.push_back(outputItem);
     }
     {
         MenuItem directorItem;
         directorItem.label = "Auto Director";
         directorItem.options = {"Off", "On"};
-        directorItem.selected = config.directorEnabled ? 1 : 0;
-        directorItem.onChange = [&director, &config, &configPath](int idx) {
-            director.setEnabled(idx == 1);
-            config.directorEnabled = (idx == 1);
-            config.save(configPath);
-        };
+        directorItem.selected = directorSelected;
+        directorItem.onChange = directorOnChange;
         menuItems.push_back(directorItem);
     }
     {
-        MenuItem tutorialItem;
-        tutorialItem.label = "Show Tutorial";
-        tutorialItem.onConfirm = [&overlay]() { overlay.startTutorial(); };
-        menuItems.push_back(tutorialItem);
+        MenuItem setupItem;
+        setupItem.label = "Replay Setup Wizard";
+        setupItem.onConfirm = [&overlay]() { overlay.startSetup(); };
+        menuItems.push_back(setupItem);
     }
     {
         MenuItem closeItem;
@@ -213,7 +225,28 @@ int main(int argc, char** argv) {
     }
     overlay.setMenuItems(std::move(menuItems));
 
-    if (!config.firstBootDone) overlay.startTutorial();
+    // First-boot setup wizard: a dedicated, full-takeover screen (like
+    // RetroPie/EmulationStation's first-run config UI) that mixes
+    // configuration steps with explanation, never blended with the live
+    // visualizer (docs/vision.md, docs/controls.md#first-boot-setup-wizard).
+    std::vector<SetupStep> setupSteps;
+    setupSteps.push_back({"Welcome", "Welcome to geiss4pi! Let's get you set up.", {}, 0, nullptr});
+    setupSteps.push_back(
+        {"Pairing", "Pair your phone over Bluetooth to stream music to this device.", {}, 0, nullptr});
+    setupSteps.push_back({"Audio Output", "Choose where sound comes out:", {"HDMI", "Jack", "Both"},
+                          outputSelected, outputOnChange});
+    setupSteps.push_back({"Controls",
+                          "1-9 presets, Space random, arrows zoom/rotate, E effect, K mirror, [ ] density.",
+                          {},
+                          0,
+                          nullptr});
+    setupSteps.push_back({"Auto Director", "Let geiss4pi drive itself, or stay fully manual:",
+                          {"Manual", "Auto"}, directorSelected, directorOnChange});
+    setupSteps.push_back(
+        {"Ready", "Press Esc any time for settings, Tab for stats. Let's go!", {}, 0, nullptr});
+    overlay.setSetupSteps(std::move(setupSteps));
+
+    if (!config.firstBootDone) overlay.startSetup();
 
     ControlHandler control(scene, director, overlay);
 
@@ -222,7 +255,7 @@ int main(int argc, char** argv) {
     float hudTimer = 0.f;
     std::string hudLine1, hudLine2;
     bool running = true;
-    bool tutorialWasActive = overlay.isTutorialActive();
+    bool setupWasActive = overlay.isSetupActive();
 
     while (running) {
         running = control.pollEvents();
@@ -231,6 +264,27 @@ int main(int argc, char** argv) {
         float dt = std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
         clock += dt;
+
+        if (overlay.isSetupActive()) {
+            // Full takeover: the live visualizer is NOT rendered at all this
+            // frame (docs/vision.md: no text/UI blended with the actual
+            // visualization -- the setup wizard is its own separate screen,
+            // not an overlay on top of it).
+            glClearColor(0.05f, 0.06f, 0.09f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glViewport(0, 0, glContext.width(), glContext.height());
+            overlay.renderSetup(textRenderer, glContext.width(), glContext.height());
+            glContext.swap();
+
+            setupWasActive = true;
+            continue;
+        }
+
+        if (setupWasActive) {
+            config.firstBootDone = true;
+            config.save(configPath);
+            setupWasActive = false;
+        }
 
         MusicalState music = analyzer.state();
         director.update(dt, music);
@@ -263,12 +317,7 @@ int main(int argc, char** argv) {
             textRenderer.draw(hudLine2, 16, 40, 0.85f, 0.85f, 0.85f, glContext.width(), glContext.height());
         }
 
-        overlay.render(textRenderer, glContext.width(), glContext.height());
-        if (tutorialWasActive && !overlay.isTutorialActive()) {
-            config.firstBootDone = true;
-            config.save(configPath);
-        }
-        tutorialWasActive = overlay.isTutorialActive();
+        overlay.renderMenu(textRenderer, glContext.width(), glContext.height());
 
         glContext.swap();
     }

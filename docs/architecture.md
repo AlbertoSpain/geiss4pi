@@ -140,19 +140,28 @@ through the normal SDL event queue). While the on-screen overlay is open, all ke
 to it instead of the scene (`ControlHandler` checks `Overlay::isOpen()`). Deliberately
 extensible: MIDI/gamepad/OSC backends can emit the same `ControlAction`s later.
 
-### `src/ui` — on-screen menu, tutorial, text, config (Phase 4)
+### `src/ui` — on-screen menu, setup wizard, text, config (Phase 4)
 
 - `TextRenderer`: rasterizes strings via SDL_ttf into a GL texture (regenerated only
-  when the text changes) and draws them as an alpha-blended textured quad. Tries a
+  when the text changes) and draws them as alpha-blended textured quads/rects. Tries a
   handful of common system font paths; silently disables on-screen text (never fatal)
   if none are found.
-- `Overlay`: the on-screen menu (Audio Output, Auto Director, Show Tutorial, Close) and
-  the first-boot tutorial, both rendered via `TextRenderer`.
+- `Overlay`: owns two *mutually exclusive, full-takeover-vs-pause-style* screens,
+  never blended with each other:
+  - the **first-boot setup wizard** (`renderSetup`) -- a dedicated screen, modeled on
+    RetroPie/EmulationStation's first-run config UI, that mixes configuration steps
+    (Audio Output, Auto Director -- interactive, Left/Right + Enter) with plain
+    explanation steps (any key advances). While it's active, `main.cpp` skips
+    rendering the live visualizer entirely for that frame -- this is not a dimmed
+    overlay on top of the visualization, it is its own screen;
+  - the **settings menu** (`renderMenu`, `Esc`) -- a lighter pause-style overlay drawn
+    on top of the (still-rendered, dimmed) live visualizer, for quick in-session
+    changes without leaving the visual experience.
 - `Config`: persisted JSON settings (`/var/lib/geiss4pi/config.json` on Linux if
   writable, else `~/.config/geiss4pi/config.json`) -- first-boot flag, audio output
   mode, auto-director on/off, L3 endpoint/API key.
-- The always-on HUD (preset, effect, bpm, energy, density, auto mode) is drawn the same
-  way, independent of the menu -- important on a headless Pi with no attached terminal.
+- The opt-in HUD (`Tab`, off by default -- preset, effect, bpm, energy, density, auto
+  mode) is drawn the same way, independent of the menu/wizard.
 
 ## Threading model
 
@@ -190,6 +199,6 @@ src/
   director/      Director (L1), MoodClassifier (L2 seam), LlmDirector (L3)
   gfx/           GlContext/SdlGlContext, Shaders.h (dual dialect), Renderer (multi-effect)
   control/       ControlHandler: SDL keys -> ControlAction
-  ui/            TextRenderer, Overlay (menu + tutorial), Config (persisted settings)
+  ui/            TextRenderer, Overlay (setup wizard + settings menu), Config (persisted settings)
 image/           appliance image scaffold (packages, systemd units, first-boot script)
 ```

@@ -61,14 +61,14 @@ bool ControlHandler::pollEvents() {
 
 void ControlHandler::handleOverlayKey(int sdlKeycode) {
     switch (sdlKeycode) {
-        case SDLK_UP: overlay_.moveSelection(-1); break;
-        case SDLK_DOWN: overlay_.moveSelection(1); break;
-        case SDLK_LEFT: overlay_.changeValue(-1); break;
-        case SDLK_RIGHT: overlay_.changeValue(1); break;
+        case SDLK_UP: overlay_.handleNav(NavAction::Up); break;
+        case SDLK_DOWN: overlay_.handleNav(NavAction::Down); break;
+        case SDLK_LEFT: overlay_.handleNav(NavAction::Left); break;
+        case SDLK_RIGHT: overlay_.handleNav(NavAction::Right); break;
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
-        case SDLK_SPACE: overlay_.confirm(); break;
-        case SDLK_ESCAPE: overlay_.close(); break;
+        case SDLK_SPACE: overlay_.handleNav(NavAction::Confirm); break;
+        case SDLK_ESCAPE: overlay_.handleNav(NavAction::Cancel); break;
         default: break;
     }
 }

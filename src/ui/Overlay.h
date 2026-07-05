@@ -8,8 +8,9 @@
 
 namespace geiss4pi {
 
-// A single navigable row: either a cyclable option list (Left/Right changes
-// `selected`, invoking `onChange`) or a plain action (Enter invokes `onConfirm`).
+// A single navigable settings-menu row: either a cyclable option list
+// (Left/Right changes `selected`, invoking `onChange`) or a plain action
+// (Enter invokes `onConfirm`).
 struct MenuItem {
     std::string label;
     std::vector<std::string> options; // empty => action-only item
@@ -18,38 +19,68 @@ struct MenuItem {
     std::function<void()> onConfirm;
 };
 
-// On-screen configuration menu + first-boot tutorial overlay (docs/controls.md
-// #menu-mode, #first-boot-tutorial). Rendered via TextRenderer; navigated with
-// the same keyboard used for live control (see control/Control.h -- while the
-// overlay is open, ControlHandler routes all keys here instead of the scene).
+// A single step of the first-boot setup wizard. Either a pure info screen
+// (empty `options`; any key advances) or an interactive configuration step
+// (Left/Right cycles `options`, invoking `onChange`; Enter/Space advances).
+// Combining configuration and explanation into one linear wizard is the
+// whole point -- see docs/vision.md and docs/controls.md#first-boot-setup-wizard.
+struct SetupStep {
+    std::string title;
+    std::string body;
+    std::vector<std::string> options; // empty => pure info step
+    int selected = 0;
+    std::function<void(int)> onChange;
+};
+
+enum class NavAction { Up, Down, Left, Right, Confirm, Cancel };
+
+// Two *mutually exclusive, full-takeover* screens, never blended with the live
+// visualizer:
+//   - The setup wizard: a dedicated first-boot (or replay-from-menu) screen.
+//     Modeled after RetroPie/EmulationStation's first-run configuration UI --
+//     it owns the whole frame (its own background, no dimmed visuals showing
+//     through) and only hands off to the visualizer once finished.
+//   - The settings menu (Esc): a lighter-weight, in-session pause-style
+//     overlay on top of the (dimmed) live visualizer.
+// Rendered via TextRenderer; navigated with the same keyboard used for live
+// control (see control/Control.h -- while either is open, ControlHandler
+// routes all keys here instead of the scene).
 class Overlay {
 public:
     void setMenuItems(std::vector<MenuItem> items) { items_ = std::move(items); }
+    void setSetupSteps(std::vector<SetupStep> steps) { setupSteps_ = std::move(steps); }
 
     void openMenu();
     void closeMenu();
     bool isMenuOpen() const { return menuOpen_; }
 
-    void startTutorial();
-    bool isTutorialActive() const { return tutorialStep_ >= 0; }
-    void advanceTutorial(); // any key press during the tutorial calls this
+    void startSetup();
+    bool isSetupActive() const { return setupStep_ >= 0; }
 
-    bool isOpen() const { return menuOpen_ || isTutorialActive(); }
+    bool isOpen() const { return menuOpen_ || isSetupActive(); }
 
-    void moveSelection(int delta);
-    void changeValue(int delta);
-    void confirm();
-    void close(); // Esc: closes menu or skips the tutorial
+    // Single entry point for all keyboard navigation while `isOpen()`; see
+    // control/Control.cpp. Internally dispatches to whichever screen is active.
+    void handleNav(NavAction action);
 
-    void render(TextRenderer& text, int screenW, int screenH);
+    // Full-takeover setup screen: caller must NOT render the live visualizer
+    // this frame (docs/vision.md: no text/UI blended with normal visualization).
+    void renderSetup(TextRenderer& text, int screenW, int screenH);
+
+    // Lightweight pause-style menu, drawn on top of whatever the caller
+    // already rendered this frame (the dimmed live visualizer).
+    void renderMenu(TextRenderer& text, int screenW, int screenH);
 
 private:
+    void advanceSetup();
+
     std::vector<MenuItem> items_;
     int selection_ = 0;
     bool menuOpen_ = false;
 
-    int tutorialStep_ = -1; // -1 == not active
-    static const std::vector<std::string>& tutorialSteps();
+    std::vector<SetupStep> setupSteps_;
+    int setupStep_ = -1; // -1 == not active
 };
 
 } // namespace geiss4pi
+
