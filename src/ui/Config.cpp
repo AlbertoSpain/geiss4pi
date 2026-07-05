@@ -12,12 +12,12 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 std::string Config::defaultPath() {
+    std::error_code ec;
 #if defined(__linux__)
     // The appliance image runs the engine as a dedicated `geiss4pi` user (see
     // docs/image-build.md); prefer the system path if it's writable, else fall
     // back to the user's own config dir (handy for a manual/dev install).
     const fs::path systemPath = "/var/lib/geiss4pi/config.json";
-    std::error_code ec;
     if (fs::exists(systemPath.parent_path(), ec) || fs::create_directories(systemPath.parent_path(), ec)) {
         std::ofstream test(systemPath, std::ios::app);
         if (test.good()) return systemPath.string();
@@ -25,7 +25,6 @@ std::string Config::defaultPath() {
 #endif
     const char* home = std::getenv("HOME");
     fs::path base = home ? fs::path(home) / ".config" / "geiss4pi" : fs::path(".geiss4pi");
-    std::error_code ec;
     fs::create_directories(base, ec);
     return (base / "config.json").string();
 }

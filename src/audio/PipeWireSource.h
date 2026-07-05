@@ -21,8 +21,12 @@ public:
     void stop() override;
     const char* name() const override { return "pipewire"; }
 
-private:
+    // Forward-declared here (not private) so the free C-callback trampoline
+    // functions in PipeWireSource.cpp can name this type; `Impl` is still only
+    // ever defined and its members accessed within that translation unit.
     struct Impl;
+
+private:
     std::unique_ptr<Impl> impl_;
 };
 
