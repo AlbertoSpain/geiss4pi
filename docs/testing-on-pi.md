@@ -15,12 +15,30 @@ surprises.
 
 ## 1. Flash the OS
 
-1. Open Raspberry Pi Imager, choose **Raspberry Pi OS Lite (64-bit)**. The Pi 3B+'s
-   Cortex-A53 cores are 64-bit capable and this is the officially recommended build
-   for it -- 32-bit is now only intended for very old models (Pi 1, Pi 2, Zero).
+1. Open Raspberry Pi Imager, choose **Raspberry Pi OS Lite (64-bit)** -- make sure it's
+   the **Lite** edition, *not* plain "Raspberry Pi OS" (which includes a desktop). The
+   Pi 3B+'s Cortex-A53 cores are 64-bit capable and this is the officially recommended
+   build for it -- 32-bit is now only intended for very old models (Pi 1, Pi 2, Zero).
    An earlier version of this guide suggested 32-bit for supposedly better GLES2/vc4
    driver support; that reasoning was wrong (an outdated assumption, not a real
    constraint) and has been corrected.
+
+   **Why Lite matters here**: geiss4pi takes over the display directly via DRM/KMS
+   (`SDL_VIDEODRIVER=kmsdrm`). A desktop environment (X11/Wayland) competes for that
+   same resource -- normally only one process can be "DRM master" at a time, so with a
+   desktop auto-starting on boot, geiss4pi will fail to acquire the display. If you
+   already installed the Desktop edition by mistake (easy to do -- Imager's default
+   selection isn't always Lite) you don't need to reflash: just disable the display
+   manager and boot to console instead:
+
+   ```sh
+   sudo systemctl set-default multi-user.target
+   sudo reboot
+   ```
+
+   This is also the *correct* permanent state for the appliance, not just a
+   workaround -- our own systemd unit (`image/geiss4pi.service`) is written to run
+   under `multi-user.target` (see [image/README.md](../image/README.md)).
 2. Before writing, click the gear icon (⚙) to open **OS customization** and set:
    - hostname (e.g. `geiss4pi`)
    - enable SSH (password or your public key)
@@ -118,13 +136,16 @@ command and send me the output so the substring matching can be corrected.
 
 ## 8. Test live controls
 
-With the keyboard focused on the Pi's console/display (not over SSH):
+**Requires a keyboard physically attached to the Pi (USB or Bluetooth) -- typing over
+the SSH session does nothing here.** geiss4pi reads keyboard input directly via
+evdev/libinput on the Pi itself, not through the SSH pty, so remote keystrokes never
+reach it.
 
 - `1`-`9` switch presets, `Space` picks a random one.
 - `E` cycles effect type, `K` cycles mirror/kaleidoscope, `[`/`]` change density.
 - `A` toggles the automatic director; `Tab` toggles the on-screen HUD (off by default —
   see docs/controls.md#on-screen-hud).
-- `Esc` opens the settings menu (Audio Output, Auto Director, Show Tutorial, Close).
+- `Esc` opens the settings menu (Audio Output, Auto Director, Replay Setup Wizard, Close).
 
 ## 9. Run as a boot-time service (optional, once the above works)
 
@@ -145,6 +166,7 @@ the internal-resolution/perf fallback that's documented but not implemented yet.
 | `cmake` fails on `pkg_check_modules` | missing `-dev` package | which module failed, `apt list --installed \| grep <lib>` |
 | Compile errors in `Renderer.cpp`/`Shaders.h` about undeclared GL symbols/enums | GLES2 header differences not anticipated (`GlHeaders.h`, `GEISS4PI_GL_CORE`) | full compiler error — this is the most likely real bug on first Pi build |
 | `SDL_CreateWindow`/`SDL_GL_CreateContext` fails | `vc4-kms-v3d` not enabled, or user not in `video`/`render` groups | `dmesg \| grep drm`, `groups $USER`, contents of `/boot/firmware/config.txt` |
+| Desktop/login screen appears when HDMI is connected, or app fails to grab the display | Desktop edition installed instead of Lite (X11/Wayland holds the DRM device) | `sudo systemctl set-default multi-user.target && sudo reboot` -- no reflash needed |
 | Black screen, no crash | wrong `SDL_VIDEODRIVER`, or HDMI not detected | try `SDL_VIDEODRIVER=kmsdrm SDL_DEBUG=1 ./build/geiss4pi`, check `tvservice -s` (if present) |
 | No audio reacting | PipeWire not capturing the right sink, or `--audio pipewire` not selected | console output for "Audio source: ...", `pactl list short sinks`, `wpctl status` |
 | Compile succeeds but `PipeWireSource.cpp` isn't in the build | `libpipewire-0.3-dev` not found by pkg-config at configure time | re-run `cmake -B build` and check for the "PipeWire found"/"not found" line |
