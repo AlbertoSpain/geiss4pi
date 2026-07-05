@@ -170,7 +170,9 @@ the internal-resolution/perf fallback that's documented but not implemented yet.
 | Black screen, no crash | wrong `SDL_VIDEODRIVER`, or HDMI not detected | try `SDL_VIDEODRIVER=kmsdrm SDL_DEBUG=1 ./build/geiss4pi`, check `tvservice -s` (if present) |
 | No audio reacting | PipeWire not capturing the right sink, or `--audio pipewire` not selected | console output for "Audio source: ...", `pactl list short sinks`, `wpctl status` |
 | Compile succeeds but `PipeWireSource.cpp` isn't in the build | `libpipewire-0.3-dev` not found by pkg-config at configure time | re-run `cmake -B build` and check for the "PipeWire found"/"not found" line |
+| `AudioOutput: 'pactl' not available` | `pulseaudio-utils` package missing (only added to `image/packages.txt` recently) | `sudo apt install -y pulseaudio-utils` |
 | Audio output routing does nothing | sink name substring mismatch (see step 7) | `pactl list short sinks` output |
+| `bluetoothctl`: `Failed to set discoverable on: org.bluez.Error.Failed` | Bluetooth adapter soft-blocked by rfkill | `rfkill list bluetooth`; fix with `sudo rfkill unblock bluetooth`, then `sudo systemctl restart bluetooth` and retry |
 | Choppy/slow visuals | no perf fallback yet (known gap) | note which effect/preset, `Tab` HUD screenshot if possible |
 
 Please send me: the exact command you ran, full console output, and (if it's a build
