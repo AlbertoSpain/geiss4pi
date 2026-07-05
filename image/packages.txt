@@ -6,6 +6,7 @@ pipewire
 pipewire-pulse
 wireplumber
 libpipewire-0.3-0
+pulseaudio-utils
 bluez
 libdrm2
 libgbm1
