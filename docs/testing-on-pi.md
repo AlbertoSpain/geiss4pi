@@ -173,7 +173,9 @@ the internal-resolution/perf fallback that's documented but not implemented yet.
 | `AudioOutput: 'pactl' not available` | `pulseaudio-utils` package missing (only added to `image/packages.txt` recently) | `sudo apt install -y pulseaudio-utils` |
 | Audio output routing does nothing | sink name substring mismatch (see step 7) | `pactl list short sinks` output |
 | `bluetoothctl`: `Failed to set discoverable on: org.bluez.Error.Failed` | Bluetooth adapter soft-blocked by rfkill | `rfkill list bluetooth`; fix with `sudo rfkill unblock bluetooth`, then `sudo systemctl restart bluetooth` and retry |
-| Choppy/slow visuals | no perf fallback yet (known gap) | note which effect/preset, `Tab` HUD screenshot if possible |
+| Phone disconnects from Bluetooth after a while | Pi 3's onboard BT (BCM43438 over UART) is weak/interference-prone; not something geiss4pi's code controls | `journalctl -u bluetooth -f` while it happens, `dmesg \| grep -i blue`, try moving the phone closer / away from the HDMI cable and Wi-Fi router (2.4GHz interference) |
+| Nothing plays over HDMI even though audio is captured/visuals react | HDMI sink not selected as default, or TV/monitor doesn't accept PCM audio over HDMI | `pactl list short sinks` (send the output), `pactl info \| grep 'Default Sink'`, confirm the display accepts audio; try `./build/geiss4pi --audio-output hdmi` explicitly |
+| Choppy/slow visuals | Pi 3B's VideoCore IV (GLES2) is genuinely weak for multi-pass feedback shaders; internal render resolution is now lower on GLES builds (854x480, see `main.cpp`) but there's still no automatic perf fallback (docs/roadmap.md) | lower `density` live with `[`, note which effect/preset, `Tab` HUD screenshot if possible |
 
 Please send me: the exact command you ran, full console output, and (if it's a build
 error) the full compiler error text — that's enough for me to fix it without needing

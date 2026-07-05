@@ -19,6 +19,7 @@
 #include "audio/PipeWireSource.h"
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -38,14 +39,21 @@ std::vector<Preset> loadPresets() {
     std::vector<Preset> presets;
     for (const char* dir : candidates) {
         if (!fs::exists(dir) || !fs::is_directory(dir)) continue;
+        // fs::directory_iterator has no defined order (varies by filesystem --
+        // ext4 on the Pi returned a different order than APFS on macOS, which is
+        // how "Strobe" ended up loading first on real hardware). Collect and sort
+        // by filename so the 1-9 preset order is identical everywhere; preset
+        // files are numbered (01_, 02_, ...) precisely to make that order curated.
+        std::vector<fs::path> jsonFiles;
         for (const auto& entry : fs::directory_iterator(dir)) {
-            if (entry.path().extension() == ".json") {
-                try {
-                    presets.push_back(Preset::loadFromFile(entry.path().string()));
-                } catch (const std::exception& e) {
-                    std::fprintf(stderr, "Failed to load preset %s: %s\n", entry.path().string().c_str(),
-                                 e.what());
-                }
+            if (entry.path().extension() == ".json") jsonFiles.push_back(entry.path());
+        }
+        std::sort(jsonFiles.begin(), jsonFiles.end());
+        for (const auto& path : jsonFiles) {
+            try {
+                presets.push_back(Preset::loadFromFile(path.string()));
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "Failed to load preset %s: %s\n", path.string().c_str(), e.what());
             }
         }
         if (!presets.empty()) break;
@@ -103,8 +111,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+#if GEISS4PI_GL_CORE
+    constexpr int kInternalW = 1280, kInternalH = 720;
+#else
+    // The Pi 3B/3B+'s VideoCore IV GPU (GLES2 only) can't keep up with the
+    // multi-pass feedback shaders at 720p in real time; render internally at
+    // a lower resolution and let the final blit upscale to the native output.
+    constexpr int kInternalW = 854, kInternalH = 480;
+#endif
     Renderer renderer;
-    if (!renderer.init(1280, 720, glContext.usesGLES())) {
+    if (!renderer.init(kInternalW, kInternalH, glContext.usesGLES())) {
         std::fprintf(stderr, "Failed to initialize renderer\n");
         return 1;
     }

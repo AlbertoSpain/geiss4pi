@@ -99,17 +99,22 @@ automatic control compose predictably — and a keypress always beats the machin
 
 ## Built-in presets (initial set)
 
+Preset files are numbered (`presets/01_nebula.json` ... `presets/09_strobe.json`)
+because loading order previously depended on filesystem directory-iteration order,
+which is undefined and differed between macOS and the real Pi — the numeric prefix
+makes the 1-9 key order deterministic and intentional everywhere.
+
 | Slot | Name | Effect | Character |
 | --- | --- | --- | --- |
 | 1 | Nebula | warp_feedback | slow outward drift, fire palette, soft flashes |
-| 2 | Tunnel | warp_feedback | inward zoom, strong rotation, ocean palette |
+| 2 | Vortex | warp_feedback | strong swirl, rainbow cycling, kaleidoscope |
 | 3 | Liquid | warp_feedback | heavy wobble, low rotation, aurora palette |
-| 4 | Vortex | warp_feedback | strong swirl, rainbow cycling |
-| 5 | Strobe | warp_feedback | short trails, hard beat flashes, mono palette |
-| 6 | Photon Storm | particles | audio-reactive particle field, rainbow cycling |
-| 7 | Plasma Dream | plasma | layered procedural noise, aurora palette |
-| 8 | Warp Core | tunnel | log-polar tunnel with scrolling depth bands |
-| 9 | Analyzer | spectrum | FFT bins as a radial spectrum |
+| 4 | Plasma Dream | plasma | layered procedural noise, aurora palette |
+| 5 | Tunnel | warp_feedback | inward zoom, strong rotation, ocean palette |
+| 6 | Warp Core | tunnel | log-polar tunnel with scrolling depth bands |
+| 7 | Photon Storm | particles | audio-reactive particle field, rainbow cycling |
+| 8 | Analyzer | spectrum | FFT bins as a radial spectrum |
+| 9 | Strobe | warp_feedback | short trails, hard beat flashes, mono palette |
 
 `Space` picks a random preset; `E` cycles the effect type live (independent of the
 active preset), and `K` cycles the mirror/kaleidoscope modifier.
