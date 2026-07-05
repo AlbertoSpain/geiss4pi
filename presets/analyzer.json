@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "name": "Analyzer",
+  "effect": "spectrum",
+  "density": 0.7,
+  "mirror": "off",
+  "warp": { "zoom": 1.0, "rotate": 0.0, "swirl": 0.0, "wobble": 0.0, "wobble_speed": 0.0 },
+  "feedback": 0.88,
+  "waveform": { "mode": "none", "amplitude": 0.0, "thickness": 0.0, "brightness": 0.0 },
+  "palette": { "name": "fire", "cycle_speed": 0.04 },
+  "beat": { "flash": 0.1, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 5.0 },
+  "audio_mod": { "bass_to_zoom": 0.0, "treble_to_brightness": 0.0 },
+  "transition_s": 1.5
+}

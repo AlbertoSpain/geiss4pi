@@ -1,0 +1,13 @@
+[Unit]
+Description=geiss4pi first-boot provisioning (Bluetooth naming/discoverability)
+After=bluetooth.service
+Before=geiss4pi.service
+ConditionPathExists=!/var/lib/geiss4pi/.first-boot-done
+
+[Service]
+Type=oneshot
+ExecStart=/opt/geiss4pi/first-boot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,172 @@
+#include "scene/SceneState.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace geiss4pi {
+
+namespace {
+float lerp(float a, float b, float t) { return a + (b - a) * t; }
+} // namespace
+
+SceneState::SceneState(std::vector<Preset> presets) : presets_(std::move(presets)) {
+    if (presets_.empty()) presets_.push_back(Preset{});
+    activeIndex_ = 0;
+    fromIndex_ = 0;
+    transitionT_ = 1.f;
+}
+
+void SceneState::selectPreset(int index) {
+    if (index < 0 || index >= static_cast<int>(presets_.size())) return;
+    if (index == activeIndex_) return;
+    fromIndex_ = activeIndex_;
+    activeIndex_ = index;
+    transitionDur_ = std::max(presets_[activeIndex_].transitionS, 0.01f);
+    transitionT_ = 0.f;
+}
+
+void SceneState::selectRandomPreset() {
+    if (presets_.size() < 2) return;
+    int idx;
+    do {
+        idx = std::rand() % static_cast<int>(presets_.size());
+    } while (idx == activeIndex_);
+    selectPreset(idx);
+}
+
+void SceneState::directorSelectPreset(int index, float transitionS) {
+    if (index < 0 || index >= static_cast<int>(presets_.size())) return;
+    if (index == activeIndex_) return;
+    fromIndex_ = activeIndex_;
+    activeIndex_ = index;
+    transitionDur_ = std::max(transitionS, 0.01f);
+    transitionT_ = 0.f;
+}
+
+std::vector<std::string> SceneState::presetNames() const {
+    std::vector<std::string> names;
+    names.reserve(presets_.size());
+    for (const auto& p : presets_) names.push_back(p.name);
+    return names;
+}
+
+int SceneState::findPresetByName(const std::string& name) const {
+    for (size_t i = 0; i < presets_.size(); ++i) {
+        if (presets_[i].name == name) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void SceneState::addZoomOffset(float delta) { zoomOffset_ += delta; }
+void SceneState::addRotateOffset(float delta) { rotateOffset_ += delta; }
+
+void SceneState::addFeedbackOffset(float delta) {
+    feedbackOffset_ = std::clamp(feedbackOffset_ + delta, -0.2f, 0.2f);
+}
+
+void SceneState::triggerFlash() { flashThisFrame_ = 1.f; }
+
+void SceneState::cyclePalette() {
+    int current = paletteOverride_ >= 0 ? paletteOverride_
+                                        : paletteIndexFromName(presets_[activeIndex_].palette.name);
+    paletteOverride_ = (current + 1) % 5;
+}
+
+void SceneState::cycleWaveformMode() {
+    int current = waveformOverride_ >= 0
+                       ? waveformOverride_
+                       : waveformModeIndexFromName(presets_[activeIndex_].waveform.mode);
+    waveformOverride_ = (current + 1) % 4;
+}
+
+void SceneState::cycleEffect() {
+    int current = effectOverride_ >= 0 ? effectOverride_ : static_cast<int>(presets_[activeIndex_].effect);
+    effectOverride_ = (current + 1) % static_cast<int>(EffectType::Count);
+}
+
+void SceneState::cycleMirror() {
+    int current = mirrorOverride_ >= 0 ? mirrorOverride_ : static_cast<int>(presets_[activeIndex_].mirror);
+    mirrorOverride_ = (current + 1) % static_cast<int>(MirrorMode::Count);
+}
+
+void SceneState::addDensityOffset(float delta) {
+    // Manual input always wins over any director-set density (see docs/ai-director.md).
+    densityDirectorOverride_ = -1.f;
+    densityOffset_ = std::clamp(densityOffset_ + delta, -1.f, 1.f);
+}
+
+void SceneState::directorSetDensity(float density) {
+    // A negative value clears the override (falls back to the active preset's
+    // density), used when the director is disabled -- see Director::update().
+    densityDirectorOverride_ = density < 0.f ? -1.f : std::clamp(density, 0.f, 1.f);
+}
+
+void SceneState::resetOffsets() {
+    zoomOffset_ = rotateOffset_ = feedbackOffset_ = densityOffset_ = 0.f;
+    densityDirectorOverride_ = -1.f;
+    paletteOverride_ = waveformOverride_ = effectOverride_ = mirrorOverride_ = -1;
+}
+
+void SceneState::update(float dt, const MusicalState& music) {
+    transitionT_ = std::min(transitionT_ + dt / transitionDur_, 1.f);
+    const Preset& from = presets_[fromIndex_];
+    const Preset& to = presets_[activeIndex_];
+    float t = transitionT_;
+
+    float zoom = lerp(from.warp.zoom, to.warp.zoom, t);
+    float rotate = lerp(from.warp.rotate, to.warp.rotate, t);
+    float swirl = lerp(from.warp.swirl, to.warp.swirl, t);
+    float wobble = lerp(from.warp.wobble, to.warp.wobble, t);
+    float wobbleSpeed = lerp(from.warp.wobbleSpeed, to.warp.wobbleSpeed, t);
+    float feedback = lerp(from.feedback, to.feedback, t);
+    float amplitude = lerp(from.waveform.amplitude, to.waveform.amplitude, t);
+    float thickness = lerp(from.waveform.thickness, to.waveform.thickness, t);
+    float brightness = lerp(from.waveform.brightness, to.waveform.brightness, t);
+    float cycleSpeed = lerp(from.palette.cycleSpeed, to.palette.cycleSpeed, t);
+    float bassToZoom = lerp(from.audioMod.bassToZoom, to.audioMod.bassToZoom, t);
+    float trebleToBrightness = lerp(from.audioMod.trebleToBrightness, to.audioMod.trebleToBrightness, t);
+
+    // Beat impulse: kicked to 1 on beat detection, exponentially decayed otherwise.
+    float decay = lerp(from.beat.decay, to.beat.decay, t);
+    beatImpulse_ *= std::exp(-decay * dt);
+    if (music.beat) beatImpulse_ = 1.f;
+
+    float zoomKick = lerp(from.beat.zoomKick, to.beat.zoomKick, t) * beatImpulse_;
+    float rotateKick = lerp(from.beat.rotateKick, to.beat.rotateKick, t) * beatImpulse_;
+    float flashAmount = lerp(from.beat.flash, to.beat.flash, t) * beatImpulse_;
+
+    paletteCyclePhase_ += cycleSpeed * dt;
+
+    params_.zoom = zoom + zoomOffset_ + zoomKick + bassToZoom * music.bass;
+    params_.rotate = rotate + rotateOffset_ + rotateKick;
+    params_.swirl = swirl;
+    params_.wobble = wobble;
+    params_.wobbleSpeed = wobbleSpeed;
+    params_.feedback = std::clamp(feedback + feedbackOffset_, 0.0f, 0.995f);
+    params_.waveformMode =
+        waveformOverride_ >= 0 ? waveformOverride_ : waveformModeIndexFromName(to.waveform.mode);
+    params_.waveformAmplitude = amplitude;
+    params_.waveformThickness = thickness;
+    params_.waveformBrightness = brightness + trebleToBrightness * music.treble;
+    params_.paletteIndex = paletteOverride_ >= 0 ? paletteOverride_ : paletteIndexFromName(to.palette.name);
+    params_.paletteCyclePhase = paletteCyclePhase_;
+    params_.flash = std::clamp(flashAmount + flashThisFrame_, 0.f, 1.f);
+
+    params_.effect = effectOverride_ >= 0 ? effectOverride_ : static_cast<int>(to.effect);
+    params_.mirror = mirrorOverride_ >= 0 ? mirrorOverride_ : static_cast<int>(to.mirror);
+
+    float baseDensity = densityDirectorOverride_ >= 0.f ? densityDirectorOverride_
+                                                         : lerp(from.density, to.density, t);
+    params_.density = std::clamp(baseDensity + densityOffset_, 0.f, 1.f);
+
+    params_.bass = music.bass;
+    params_.mid = music.mid;
+    params_.treble = music.treble;
+    params_.energy = music.energy;
+    params_.beatImpulse = beatImpulse_;
+
+    flashThisFrame_ = 0.f;
+}
+
+} // namespace geiss4pi

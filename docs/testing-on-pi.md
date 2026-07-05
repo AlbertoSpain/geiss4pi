@@ -1,0 +1,153 @@
+# Testing geiss4pi on a Raspberry Pi 3B+
+
+A practical, step-by-step checklist for the first real-hardware run. Nothing in this
+document has been validated on actual Pi hardware yet (everything so far was only
+built/run on macOS) — expect to hit a few rough edges, and see
+[Troubleshooting](#troubleshooting) for the most likely ones. Please report back
+whatever you find; the code is written to spec but real hardware always surfaces
+surprises.
+
+## 0. What you need
+
+- Raspberry Pi 3B+, a microSD card (8 GB+), a display with HDMI, a USB or Bluetooth
+  keyboard, and a phone (or another device) to stream audio to it over Bluetooth.
+- A computer to flash the SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
+
+## 1. Flash the OS
+
+1. Open Raspberry Pi Imager, choose **Raspberry Pi OS Lite (32-bit)** — codename
+   **Bookworm**. Do *not* use the 64-bit build; the vc4/GLES2 stack this project
+   targets is best supported on 32-bit (armhf) for the 3B+.
+2. Before writing, click the gear icon (⚙) to open **OS customization** and set:
+   - hostname (e.g. `geiss4pi`)
+   - enable SSH (password or your public key)
+   - Wi-Fi (only needed if you won't use Ethernet to reach it over SSH — audio itself
+     will come in over Bluetooth, not Wi-Fi)
+   - locale/keyboard layout
+   
+   This is Raspberry Pi Imager's own setup dialog — a separate tool we don't control,
+   distinct from geiss4pi's own first-boot wizard (docs/controls.md#first-boot-setup-wizard),
+   which runs later, on the Pi itself, the first time geiss4pi starts.
+3. Write the image, boot the Pi, and SSH in: `ssh <user>@<hostname>.local` (or its IP).
+
+## 2. Install build dependencies
+
+```sh
+sudo apt update
+sudo apt install --no-install-recommends -y \
+  git cmake g++ pkg-config \
+  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev \
+  libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
+  libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez \
+  fonts-dejavu-core
+```
+
+## 3. Enable the GPU driver
+
+Edit `/boot/firmware/config.txt` (older images: `/boot/config.txt`) and make sure this
+is present (add it if missing):
+
+```
+dtoverlay=vc4-kms-v3d
+gpu_mem=128
+```
+
+Reboot after changing this: `sudo reboot`.
+
+## 4. Build geiss4pi
+
+```sh
+git clone git@github.com:techture-es/geiss4pi.git
+cd geiss4pi
+cmake -B build -DGEISS4PI_PLATFORM=SDL
+cmake --build build -j4
+```
+
+If this fails, it's almost certainly a GLES2/header issue — see
+[Troubleshooting](#troubleshooting) and send me the exact compiler error.
+
+## 5. First manual run
+
+Run it directly from the SSH session, with the display attached to HDMI:
+
+```sh
+SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi
+```
+
+What should happen:
+- The HDMI display should switch to the visualizer directly (no desktop, no X11).
+- On first run, the graphical setup wizard should appear (dimmed backdrop, centered
+  card — see docs/controls.md#first-boot-setup-wizard). Press any key to step through
+  it, or `Esc` to skip.
+- With no audio playing yet, it defaults to a synthetic 120 BPM test signal unless
+  PipeWire was found at build time (check the "Audio source: ..." line printed over
+  SSH), in which case it tries to capture the default sink's monitor instead.
+
+If you see a black screen or the program exits immediately, check the printed error
+and see [Troubleshooting](#troubleshooting).
+
+## 6. Test real audio input
+
+1. Pair your phone over Bluetooth (`bluetoothctl` → `power on`, `agent on`,
+   `scan on`, `pair <MAC>`, `trust <MAC>`, `connect <MAC>` — or use `bluetoothctl`
+   interactively). geiss4pi's first-boot script also makes the Pi discoverable/
+   pairable automatically (see `image/first-boot.sh`).
+2. In `raspi-config` or via `wpctl`/`pactl`, make sure the Bluetooth A2DP sink becomes
+   the default PipeWire sink once connected.
+3. Play music from the phone. If the engine was built with PipeWire support
+   (`--audio pipewire`, or the default if PipeWire was detected at build time), the
+   visuals should react to it directly — no extra routing needed, since it captures
+   *whatever* is playing on the default sink.
+4. If it's not reacting, force it explicitly: `./build/geiss4pi --audio pipewire` and
+   check the console for PipeWire connection errors.
+
+## 7. Test audio output routing (HDMI / jack / both)
+
+```sh
+./build/geiss4pi --audio-output hdmi   # or: jack | both (default)
+```
+
+This shells out to `pactl` (see `src/audio/AudioOutput.cpp`) to find sinks whose name
+contains "hdmi" / "analog"/"headphone" and set the default sink (or create a combined
+sink for "both"). **Sink names are a heuristic and have never been checked against a
+real Pi's actual `pactl list short sinks` output** — if routing doesn't work, run that
+command and send me the output so the substring matching can be corrected.
+
+## 8. Test live controls
+
+With the keyboard focused on the Pi's console/display (not over SSH):
+
+- `1`-`9` switch presets, `Space` picks a random one.
+- `E` cycles effect type, `K` cycles mirror/kaleidoscope, `[`/`]` change density.
+- `A` toggles the automatic director; `Tab` toggles the on-screen HUD (off by default —
+  see docs/controls.md#on-screen-hud).
+- `Esc` opens the settings menu (Audio Output, Auto Director, Show Tutorial, Close).
+
+## 9. Run as a boot-time service (optional, once the above works)
+
+Follow [image/README.md](../image/README.md) to install it as a systemd service that
+starts automatically on boot, no login required.
+
+## 10. Performance check
+
+Press `Tab` to show the HUD and watch it for a bit with music playing. There's no FPS
+counter wired into the HUD text yet (see docs/roadmap.md) — if visuals look choppy or
+stutter, that's useful feedback: it likely means the Pi 3B+'s VideoCore IV is missing
+the internal-resolution/perf fallback that's documented but not implemented yet.
+
+## Troubleshooting
+
+| Symptom | Likely cause | What to check / send back |
+| --- | --- | --- |
+| `cmake` fails on `pkg_check_modules` | missing `-dev` package | which module failed, `apt list --installed \| grep <lib>` |
+| Compile errors in `Renderer.cpp`/`Shaders.h` about undeclared GL symbols/enums | GLES2 header differences not anticipated (`GlHeaders.h`, `GEISS4PI_GL_CORE`) | full compiler error — this is the most likely real bug on first Pi build |
+| `SDL_CreateWindow`/`SDL_GL_CreateContext` fails | `vc4-kms-v3d` not enabled, or user not in `video`/`render` groups | `dmesg \| grep drm`, `groups $USER`, contents of `/boot/firmware/config.txt` |
+| Black screen, no crash | wrong `SDL_VIDEODRIVER`, or HDMI not detected | try `SDL_VIDEODRIVER=kmsdrm SDL_DEBUG=1 ./build/geiss4pi`, check `tvservice -s` (if present) |
+| No audio reacting | PipeWire not capturing the right sink, or `--audio pipewire` not selected | console output for "Audio source: ...", `pactl list short sinks`, `wpctl status` |
+| Compile succeeds but `PipeWireSource.cpp` isn't in the build | `libpipewire-0.3-dev` not found by pkg-config at configure time | re-run `cmake -B build` and check for the "PipeWire found"/"not found" line |
+| Audio output routing does nothing | sink name substring mismatch (see step 7) | `pactl list short sinks` output |
+| Choppy/slow visuals | no perf fallback yet (known gap) | note which effect/preset, `Tab` HUD screenshot if possible |
+
+Please send me: the exact command you ran, full console output, and (if it's a build
+error) the full compiler error text — that's enough for me to fix it without needing
+hardware access myself.

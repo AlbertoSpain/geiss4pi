@@ -1,0 +1,99 @@
+#pragma once
+
+#include "geiss4pi/Types.h"
+#include "scene/Preset.h"
+
+#include <string>
+#include <vector>
+
+namespace geiss4pi {
+
+// Final, per-frame parameters consumed by the renderer. Produced by SceneState::update().
+struct RenderParams {
+    int effect = 0;   // EffectType
+    int mirror = 0;   // MirrorMode
+    float density = 0.5f;
+
+    float zoom = 1.f;
+    float rotate = 0.f;
+    float swirl = 0.f;
+    float wobble = 0.f;
+    float wobbleSpeed = 0.f;
+    float feedback = 0.97f;
+    int waveformMode = 0;
+    float waveformAmplitude = 0.35f;
+    float waveformThickness = 2.f;
+    float waveformBrightness = 1.f;
+    int paletteIndex = 0;
+    float paletteCyclePhase = 0.f;
+    float flash = 0.f; // additive white flash for this frame only, 0..1
+
+    // Raw musical features, forwarded so effect shaders can react directly
+    // (docs/architecture.md#gfx).
+    float bass = 0.f;
+    float mid = 0.f;
+    float treble = 0.f;
+    float energy = 0.f;
+    float beatImpulse = 0.f;
+};
+
+// The live scene: active/target preset with interpolated transitions, plus the
+// keyboard "offset layer" (docs/presets.md#live-overrides) that composes with
+// preset values and director directives. Manual input always wins.
+class SceneState {
+public:
+    explicit SceneState(std::vector<Preset> presets);
+
+    void selectPreset(int index); // 0-based
+    void selectRandomPreset();
+
+    // Live keyboard offsets.
+    void addZoomOffset(float delta);
+    void addRotateOffset(float delta);
+    void addFeedbackOffset(float delta);
+    void triggerFlash();
+    void cyclePalette();
+    void cycleWaveformMode();
+    void cycleEffect();
+    void cycleMirror();
+    void addDensityOffset(float delta);
+    void resetOffsets();
+
+    // Director-facing (L1/L2/L3): schedule a preset switch with a given transition time.
+    void directorSelectPreset(int index, float transitionS);
+    void directorSetDensity(float density);
+
+    void update(float dt, const MusicalState& music);
+
+    const RenderParams& renderParams() const { return params_; }
+    int activePresetIndex() const { return activeIndex_; }
+    const std::string& activePresetName() const { return presets_[activeIndex_].name; }
+    size_t presetCount() const { return presets_.size(); }
+    std::vector<std::string> presetNames() const;
+    int findPresetByName(const std::string& name) const;
+
+private:
+    std::vector<Preset> presets_;
+    int activeIndex_ = 0;
+    int fromIndex_ = 0;
+    float transitionT_ = 1.f; // 0..1 progress
+    float transitionDur_ = 1.f;
+
+    float zoomOffset_ = 0.f;
+    float rotateOffset_ = 0.f;
+    float feedbackOffset_ = 0.f;
+    float densityOffset_ = 0.f;
+    int paletteOverride_ = -1;   // -1 = use active preset's palette
+    int waveformOverride_ = -1;  // -1 = use active preset's waveform mode
+    int effectOverride_ = -1;    // -1 = use active preset's effect
+    int mirrorOverride_ = -1;    // -1 = use active preset's mirror mode
+    float densityDirectorOverride_ = -1.f; // -1 = no director override active
+
+    float beatImpulse_ = 0.f;
+    float flashThisFrame_ = 0.f;
+    float paletteCyclePhase_ = 0.f;
+
+    RenderParams params_{};
+};
+
+} // namespace geiss4pi

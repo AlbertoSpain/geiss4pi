@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "name": "Strobe",
+  "effect": "warp_feedback",
+  "density": 0.3,
+  "mirror": "off",
+  "warp": { "zoom": 1.0, "rotate": 0.0, "swirl": 0.0, "wobble": 0.0, "wobble_speed": 0.0 },
+  "feedback": 0.85,
+  "waveform": { "mode": "line", "amplitude": 0.5, "thickness": 2.0, "brightness": 1.2 },
+  "palette": { "name": "mono", "cycle_speed": 0.0 },
+  "beat": { "flash": 0.6, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 10.0 },
+  "audio_mod": { "bass_to_zoom": 0.0, "treble_to_brightness": 0.5 },
+  "transition_s": 1.0
+}

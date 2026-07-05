@@ -1,0 +1,92 @@
+# Appliance Image Build
+
+geiss4pi ships as a flashable SD-card image: boot the Pi, follow the on-screen tutorial,
+done. This document describes the target design; implementation lands in Phase 6
+([roadmap.md](roadmap.md)).
+
+## Base and tooling
+
+- **Base**: Raspberry Pi OS Lite (Bookworm, armhf) — best hardware support for the 3B+
+  (vc4 KMS driver, BlueZ, PipeWire) with a minimal footprint.
+- **Builder**: [pi-gen](https://github.com/RPi-Distro/pi-gen) with a custom stage
+  (`image/stage-geiss4pi/`) layered after `stage2`. Reproducible builds via Docker
+  (`build-docker.sh`).
+
+## Image contents (custom stage)
+
+1. **Runtime packages**: `pipewire`, `wireplumber`, `libpipewire-0.3`, `bluez`,
+   `libdrm`, `libgbm`, `libegl`, `libgles2`, `libinput`.
+2. **geiss4pi binary + assets**: cross-compiled (armhf) engine, built-in presets,
+   default config.
+3. **systemd units**:
+   - `geiss4pi.service` — starts the engine on `multi-user.target`, runs as a dedicated
+     `geiss4pi` user in the `render`, `input`, `audio`, `video` groups (DRM master, evdev
+     access — no root).
+   - PipeWire + WirePlumber user services enabled for the `geiss4pi` user (linger).
+4. **Bluetooth A2DP sink**: BlueZ configured discoverable/pairable on first boot with a
+   friendly name (`geiss4pi`), auto-accept pairing (Just Works) toggleable in the menu;
+   WirePlumber routes A2DP streams to the default sink monitor which the engine captures.
+5. **Boot experience**: quiet boot (`quiet loglevel=0`, no rainbow splash, disabled
+   getty on tty1), custom splash → engine takes over the display via DRM/KMS within a
+   few seconds.
+6. **config.txt**: `dtoverlay=vc4-kms-v3d`, `gpu_mem=128`, HDMI audio enabled.
+7. **First boot**: filesystem expansion, unique hostname/BT name, then the in-engine
+   tutorial ([controls.md](controls.md)).
+8. **Robustness** (post-v1): optional read-only rootfs with overlayfs — appliances get
+   their power cut, the SD card must survive it.
+
+## Audio routing model
+
+PipeWire owns all audio. The engine always captures the **monitor of the default sink**,
+so whatever plays (Bluetooth, local files, USB input routed to the sink) is what gets
+visualized.
+
+**Output routing (HDMI / 3.5mm jack / both) is a first-class setting, present from the
+first Pi-targeted release** — not a later add-on. On first boot the image creates a
+PipeWire **combined sink** (`geiss4pi-out`) made of the HDMI and analog jack ALSA sinks,
+set as the default sink, so audio plays out of both by default. The on-screen menu
+(*Settings → Audio Output*) lets the user pick `HDMI`, `Jack`, or `Both` at any time —
+switching the PipeWire default sink / combined-sink membership, no restart required.
+
+```
+BT A2DP ─┐                      ┌─► HDMI ALSA sink   ─┐
+USB in ──┼─► PipeWire graph ────┤                      ├─► (Both) combined sink
+player ──┘        │             └─► Jack ALSA sink   ─┘        = default sink
+                  └─► default-sink monitor ─► geiss4pi capture
+```
+
+Selecting `HDMI` or `Jack` alone simply points the default sink at that single ALSA
+sink instead of the combined one; the engine's capture path (default-sink monitor) is
+unaffected either way.
+
+## Development install (before the image exists)
+
+On a stock Raspberry Pi OS Lite (Bookworm), building natively on the Pi itself:
+
+```sh
+sudo apt install --no-install-recommends \
+  git cmake g++ pkg-config \
+  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev \
+  libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
+  libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez
+git clone <repo> && cd geiss4pi
+cmake -B build -DGEISS4PI_PLATFORM=SDL && cmake --build build -j4
+SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi
+```
+
+There is no separate "KMS backend" to select: the same SDL backend targets both desktop
+(GL 3.3 core) and the Pi (genuine GLES2), chosen at compile time per platform (see
+docs/architecture.md#gfx); `SDL_VIDEODRIVER=kmsdrm` is what makes SDL render directly to
+a DRM/KMS plane instead of needing X11/Wayland.
+
+Cross-compilation from an x86/ARM64 host uses the CMake toolchain file
+`cmake/toolchain-armhf.cmake` against a Bookworm armhf sysroot (not yet validated against
+a real sysroot -- see the file's own comments and docs/roadmap.md).
+
+## Validation checklist (per release image)
+
+- [ ] Flash → first boot → tutorial appears in < 30 s
+- [ ] Phone pairs and streams; visuals react; HDMI audio plays
+- [ ] 1080p output; sustained ≥ 55 fps (HUD), auto-fallback to 720p works
+- [ ] Keyboard live controls and menu function
+- [ ] Power-cut during operation → next boot is clean

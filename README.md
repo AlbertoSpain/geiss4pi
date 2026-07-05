@@ -1,0 +1,96 @@
+# geiss4pi
+
+Real-time, audio-driven eye candy for the Raspberry Pi 3B+ — inspired by the legendary
+[Geiss](https://www.geisswerks.com/geiss/index.html) Winamp plugin (now
+[open source](https://github.com/geissomatik/geiss)).
+
+geiss4pi turns a Raspberry Pi into a plug-and-play **music visualization appliance**:
+stream music to it over Bluetooth, watch psychedelic visuals react on your TV over HDMI,
+and steer the effects live with a keyboard — like a game, or like a VJ instrument for venues.
+
+## Highlights
+
+- **Geiss-style rendering engine** — the classic *draw waveform → warp the frame* feedback
+  loop, reimplemented on the GPU with OpenGL ES 2.0 shaders (VideoCore IV friendly).
+- **Flexible audio I/O** — Bluetooth A2DP sink, USB audio input, or system loopback via
+  PipeWire; audio out over HDMI, 3.5mm jack, or both.
+- **Live control** — Geiss-like keyboard mappings: switch presets, zoom, rotate, flash,
+  cycle palettes, randomize — all in real time.
+- **Preset system** — visual scenes described as JSON files, hot-swappable and interpolated.
+- **AI artistic director** — three escalating levels:
+  - **L1** pure DSP (FFT, beats, BPM, energy) drives automatic scene transitions;
+  - **L2** a small local classifier (TFLite) detects genre/mood;
+  - **L3** a remote LLM acts as an *artistic director*, sending high-level scene
+    directives — never drawing pixels itself.
+- **Appliance distribution** — a flashable SD-card image (pi-gen) that boots straight
+  into the visualizer, with a simple on-screen configuration menu (Recalbox/Kodi style)
+  and a first-boot tutorial.
+
+## Architecture at a glance
+
+```
+Audio (BT A2DP / USB / loopback)
+   → PipeWire capture
+   → Analysis (FFT bands, beat, BPM, energy)
+   → MusicalState
+   → Director (L1 rules / L2 classifier / L3 LLM)
+   → SceneState (presets, interpolated)
+   → Render engine (C++ / OpenGL ES 2.0, feedback warp)
+   → HDMI
+```
+
+The director layer only mutates a *scene state*; the engine renders it deterministically
+at 60 fps. This separation lets the "brain" be swapped (local rules, local model, remote
+LLM) without touching the renderer. See [docs/architecture.md](docs/architecture.md).
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/vision.md](docs/vision.md) | Goals, inspiration, target experience |
+| [docs/architecture.md](docs/architecture.md) | System design, modules, data flow, threading |
+| [docs/presets.md](docs/presets.md) | Preset JSON schema and semantics |
+| [docs/controls.md](docs/controls.md) | Keyboard mappings and live-control model |
+| [docs/ai-director.md](docs/ai-director.md) | The three director levels and the scene-directive protocol |
+| [docs/image-build.md](docs/image-build.md) | Building the appliance SD image (pi-gen) |
+| [docs/testing-on-pi.md](docs/testing-on-pi.md) | Step-by-step: flash, build, and test on real Pi 3B+ hardware |
+| [docs/roadmap.md](docs/roadmap.md) | Development phases and status |
+
+## Building (development, desktop)
+
+The engine runs on a desktop (macOS/Linux) using an SDL2 backend for fast iteration —
+no Raspberry Pi required during development.
+
+```sh
+# Prerequisites: CMake ≥ 3.16, a C++17 compiler, and:
+#   macOS:  brew install sdl2 sdl2_ttf curl
+#   Debian/Raspberry Pi OS: apt install libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
+#                                        libpipewire-0.3-dev libgles2-mesa-dev libegl1-mesa-dev
+cmake -B build -DGEISS4PI_PLATFORM=SDL
+cmake --build build -j
+./build/geiss4pi                     # synthetic test audio (120 BPM)
+./build/geiss4pi --audio capture      # real audio from the default capture device
+./build/geiss4pi --audio pipewire     # Linux only: whatever plays on the default sink
+```
+
+Live controls: `1`-`9` presets, `Space` random, arrows zoom/rotate, `W`/`S` feedback,
+`F` flash, `C` palette, `V` waveform, `E` effect type, `K` mirror, `[`/`]` density, `A`
+auto director, `Esc` menu, `Tab` HUD — see [docs/controls.md](docs/controls.md).
+
+On the Raspberry Pi, run with `SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi` to render
+directly via DRM/KMS (no X11/desktop); see [docs/image-build.md](docs/image-build.md)
+and [image/README.md](image/README.md) for the current manual-install path (a fully
+automated flashable image is future work, see [docs/roadmap.md](docs/roadmap.md)).
+
+## Recommended hardware setup (Pi 3B+)
+
+- **In**: phone → Bluetooth A2DP → Pi
+- **Out**: HDMI (video + audio) → TV
+- **Control**: USB or Bluetooth HID keyboard
+
+The Pi 3B+ has a single Bluetooth radio; A2DP in + A2DP out simultaneously is possible
+but not recommended. See [docs/vision.md](docs/vision.md) for the supported setups.
+
+## License
+
+TBD (source-available; Geiss itself is a spiritual inspiration, no code is reused).

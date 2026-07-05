@@ -1,0 +1,115 @@
+# Presets
+
+A preset is a JSON file describing a complete visual scene. Presets live in `presets/`
+(built-in) and `/var/lib/geiss4pi/presets/` (user) on the appliance. They are hot-loaded
+and switching between presets interpolates every numeric parameter over a configurable
+transition time.
+
+## Schema (v2)
+
+```jsonc
+{
+  "schema": 1,
+  "name": "Nebula",                 // display name
+  "author": "geiss4pi",             // optional
+
+  "effect": "warp_feedback",        // which shader family renders this preset:
+                                     // "warp_feedback" | "particles" | "plasma" |
+                                     // "tunnel" | "spectrum" (docs/architecture.md#gfx)
+
+  "density": 0.5,                   // 0..1: how much is on screen (effect-specific --
+                                     // particle count, spectrum bars, band frequency...).
+                                     // Also the shared lever for the director and the
+                                     // auto perf-fallback (see #density below).
+
+  "mirror": "off",                  // "off" | "horizontal" | "kaleidoscope" -- a
+                                     // post-transform that composes with any effect
+
+  "warp": {
+    "zoom": 0.995,                  // radial scale per frame: <1 expands outward, >1 sucks inward
+    "rotate": 0.003,                // radians per frame
+    "swirl": 0.25,                  // extra rotation as a function of radius (-1..1)
+    "wobble": 0.15,                 // sinusoidal UV perturbation amplitude (0..1)
+    "wobble_speed": 0.7             // wobble oscillation speed (Hz-ish)
+  },
+
+  "feedback": 0.97,                 // previous-frame decay multiplier (0..1)
+
+  "waveform": {
+    "mode": "line",                 // "line" | "circle" | "dots" | "none"
+    "amplitude": 0.35,              // vertical scale, fraction of screen height
+    "thickness": 2.0,               // line width in pixels (clamped by GL limits)
+    "brightness": 1.0               // seed intensity multiplier
+  },
+
+  "palette": {
+    "name": "fire",                 // "fire" | "ocean" | "aurora" | "mono" | "rainbow"
+    "cycle_speed": 0.05             // hue-cycling speed (0 = static)
+  },
+
+  "beat": {
+    "flash": 0.25,                  // additive white flash on beat (0..1)
+    "zoom_kick": 0.012,             // extra outward zoom impulse on beat
+    "rotate_kick": 0.0,             // rotation impulse on beat (radians)
+    "decay": 6.0                    // impulse decay rate (1/s)
+  },
+
+  "audio_mod": {
+    "bass_to_zoom": 0.5,            // how much bass energy modulates zoom (0..1)
+    "treble_to_brightness": 0.3     // treble modulates seed brightness (0..1)
+  },
+
+  "transition_s": 2.0               // default interpolation time when switching TO this preset
+}
+```
+
+All keys are optional; missing values fall back to engine defaults (which equal the
+values shown for `Nebula` above, except modulations which default to 0).
+
+## Semantics
+
+- **effect** selects the fragment-shader technique. All five share one uniform interface
+  (`docs/architecture.md#gfx`) so switching between them never changes the pipeline
+  shape -- only which program runs the "effect pass" for that frame.
+- **density** is effect-specific: `particles` maps it to particle cell size/count,
+  `plasma`/`tunnel` map it to spatial frequency ("busyness"), `spectrum` maps it to bar
+  length range, and `warp_feedback` uses it as a secondary wobble-harmonic amount. It is
+  set by the active preset, nudged live with `[`/`]`, and continuously modulated by the
+  director from music energy -- manual input, director, and (future) perf-fallback all
+  share this one normalized 0..1 knob.
+- **mirror**: `horizontal` folds the UV across the vertical axis; `kaleidoscope` folds
+  it into an 8-way radial symmetry. Applied before the effect samples/computes anything,
+  so it composes with every effect type.
+- **warp.zoom** is the heart of the Geiss look (used directly by `warp_feedback`, and as
+  the sampling zoom for `tunnel`'s feedback trail). Values slightly below 1.0 make drawn
+  material expand outward and dissolve; slightly above 1.0 create tunnels that swallow
+  the waveform. Combined with `rotate` and `swirl` this produces spirals and vortices.
+- **feedback** controls trail persistence. 0.90 = short ghosting; 0.99 = long trails
+  (beware of saturation — the engine clamps accumulated brightness).
+- **beat.\*** parameters are *impulses*: applied on beat detection, decayed exponentially
+  by `decay`. This is what makes visuals "hit" with the music.
+- **audio_mod.\*** are continuous modulations from the smoothed `MusicalState` features.
+
+## Live overrides
+
+Keyboard actions ([controls.md](controls.md)) apply *offsets* on top of the active preset
+(e.g. arrow keys bias zoom/rotation). Offsets persist across preset switches and reset
+with `R`. The director (auto mode) manipulates the same offset layer, so manual and
+automatic control compose predictably — and a keypress always beats the machine.
+
+## Built-in presets (initial set)
+
+| Slot | Name | Effect | Character |
+| --- | --- | --- | --- |
+| 1 | Nebula | warp_feedback | slow outward drift, fire palette, soft flashes |
+| 2 | Tunnel | warp_feedback | inward zoom, strong rotation, ocean palette |
+| 3 | Liquid | warp_feedback | heavy wobble, low rotation, aurora palette |
+| 4 | Vortex | warp_feedback | strong swirl, rainbow cycling |
+| 5 | Strobe | warp_feedback | short trails, hard beat flashes, mono palette |
+| 6 | Photon Storm | particles | audio-reactive particle field, rainbow cycling |
+| 7 | Plasma Dream | plasma | layered procedural noise, aurora palette |
+| 8 | Warp Core | tunnel | log-polar tunnel with scrolling depth bands |
+| 9 | Analyzer | spectrum | FFT bins as a radial spectrum |
+
+`Space` picks a random preset; `E` cycles the effect type live (independent of the
+active preset), and `K` cycles the mirror/kaleidoscope modifier.

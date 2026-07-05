@@ -1,0 +1,91 @@
+# Roadmap
+
+Development is phased so that every phase yields something runnable. Desktop (SDL
+backend, macOS) is the daily driver; the Pi 3B+ has not yet been tested on real hardware
+-- everything below marked "Pi: untested" compiles against the spec but needs on-device
+validation (see docs/image-build.md for the manual install path).
+
+## Phase 0 — Documentation ✅
+
+Vision, architecture, preset schema, controls, AI director protocol, image design.
+
+## Phase 1 — Core engine ✅ (desktop), Pi: untested
+
+- [x] CMake project, SDL backend: desktop GL 3.3 core (macOS) / genuine GLES2 dialect
+      (Linux, incl. the Pi via `SDL_VIDEODRIVER=kmsdrm` -- no X11/desktop)
+- [x] Render loop with FBO ping-pong feedback
+- [x] Multi-effect engine: `warp_feedback`, `particles`, `plasma`, `tunnel`, `spectrum`
+      (docs/architecture.md#gfx), each with a shared `density` control
+- [x] Mirror/kaleidoscope post-transform (composes with any effect)
+- [x] Waveform seed pass (line / circle / dots / none) + present pass
+- [ ] Automatic internal-resolution fallback on missed frame budget (currently only
+      `density` is director/perf-controllable; resolution fallback not implemented)
+- [ ] Validated on real Pi 3B+ hardware
+
+## Phase 2 — Audio & analysis ✅ (desktop), Pi: untested
+
+- [x] AudioSource interface + lock-free ring buffer
+- [x] Synthetic test source (120 BPM) + SDL capture source (desktop mic/line-in)
+- [x] PipeWire source (`stream.capture.sink=true` -- captures whatever plays on the
+      default sink: BT A2DP, local files, USB in, all the same); compiled only when
+      libpipewire-0.3 is found; **not yet run against real PipeWire on a Pi**
+- [x] FFT (2048, Hann) + band features + energy normalization
+- [x] Beat detection + BPM estimate
+- [x] 32-bin log-spaced spectrum (feeds the `spectrum` effect)
+- [x] Spectral novelty score (feeds L1 section-change detection)
+- [ ] Fixture-WAV unit tests for beat/BPM/novelty accuracy
+
+## Phase 3 — Presets & live control ✅
+
+- [x] Preset JSON schema v2 (`effect`, `density`, `mirror` added) + loader
+- [x] 9 built-in presets covering all 5 effect types
+- [x] Preset interpolation (transitions)
+- [x] Keyboard live controls: presets, zoom/rotate bias, feedback, flash, palette,
+      waveform mode, effect type, mirror mode, density, HUD toggle
+- [ ] User preset directory + hot reload
+
+## Phase 4 — On-screen UI & tutorial ✅ (desktop), Pi: untested
+
+- [x] On-screen text rendering (SDL_ttf, textured-quad overlay) + always-on HUD
+      (critical for a headless Pi with no attached terminal)
+- [x] Overlay menu: Audio Output (HDMI/Jack/Both, Linux), Auto Director on/off,
+      Show Tutorial, Close -- navigable with the same keyboard, suspends live control
+      while open
+- [x] Config persistence (JSON; `/var/lib/geiss4pi/` on Linux if writable, else
+      `~/.config/geiss4pi/`)
+- [x] First-boot tutorial (advances on any keypress; simplified vs. the original
+      per-action-gated design)
+- [ ] Audio *source* picker in the menu (currently launch-time only, via `--audio`)
+- [ ] Resolution picker
+
+## Phase 5 — AI director ✅ (desktop), Pi: untested
+
+- [x] Scene-directive arbitration via SceneState's offset/override layer
+- [x] L1 rule engine v1: beat-synced preset transitions, spectral-novelty section
+      detection, energy→density mapping, anti-monotony
+- [x] L2: heuristic mood classifier seam (`MoodClassifier`/`HeuristicMoodClassifier`) --
+      **not a trained model yet**, biases L1's preset choice on section changes
+- [x] L3: LLM HTTP client (`LlmDirector`, libcurl) -- opt-in, disabled by default,
+      simplified directive schema (preset name + reason only, no timing/envelopes yet)
+- [ ] Real TFLite/ONNX model for L2
+- [ ] Full L3 directive schema (timing hints, parameter envelopes)
+
+## Phase 6 — Appliance image (scaffold only, not yet buildable end-to-end)
+
+- [x] armhf cross-compilation toolchain file (`cmake/toolchain-armhf.cmake`) --
+      **not yet validated against a real sysroot**
+- [x] Image artifact scaffold (`image/`): package list, systemd units, first-boot
+      script, manual-provisioning instructions
+- [x] PipeWire combined HDMI+jack sink + output-mode switching (`AudioOutput`, via
+      `pactl`) -- **not yet validated on real Pi audio hardware**
+- [ ] Actual pi-gen custom stage (Docker build → flashable `.img`)
+- [ ] Read-only rootfs option
+- [ ] Release validation checklist ([image-build.md](image-build.md))
+
+## Later / ideas
+
+- MIDI controllers (LPD8, nanoKONTROL), gamepads, phone remote (web/OSC)
+- Preset sharing/community format
+- Pi 5 profile with richer shaders (same architecture)
+- Real particle-instancing effect (current `particles` is a procedural fragment-shader
+  field, not GPU point-sprite instancing)

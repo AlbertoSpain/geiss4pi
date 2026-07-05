@@ -1,0 +1,18 @@
+# geiss4pi packages for the appliance image (Raspberry Pi OS Lite, Bookworm armhf)
+# Used by image/build-pi-gen-stage.sh and documented in docs/image-build.md.
+# Install with: xargs -a packages.txt sudo apt install --no-install-recommends -y
+
+pipewire
+pipewire-pulse
+wireplumber
+libpipewire-0.3-0
+bluez
+libdrm2
+libgbm1
+libegl1
+libgles2
+libinput10
+libsdl2-2.0-0
+libsdl2-ttf-2.0-0
+libcurl4
+fonts-dejavu-core

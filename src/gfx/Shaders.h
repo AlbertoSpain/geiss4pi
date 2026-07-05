@@ -1,0 +1,453 @@
+#pragma once
+
+// Cross-platform GLSL shader sources for the multi-effect engine
+// (docs/architecture.md#gfx). Two dialects are maintained side by side:
+//  - "Core"  -- GLSL 330 core, used on macOS (desktop GL 3.3 core context).
+//  - "ES"    -- GLSL ES 100, used everywhere else (Linux desktop, and the
+//              Raspberry Pi appliance via SDL's kmsdrm driver). The Pi 3B+'s
+//              VideoCore IV / vc4 driver is GLES2-only (no GLES3), so this is
+//              the real target dialect for the appliance.
+// Palette uses the classic Inigo Quilez cosine palette formula:
+// color(t) = a + b*cos(2*pi*(c*t + d)) -- a well-known, public technique,
+// independent of any Geiss/MilkDrop source.
+//
+// All five effect types (docs/presets.md#effect) are fullscreen-fragment-shader
+// techniques sharing one uniform interface, so the renderer's pipeline shape
+// never changes -- only which fragment program runs for the "effect pass".
+// A shared `foldUv()` applies the mirror/kaleidoscope post-transform before
+// each effect samples/computes anything.
+
+#include <string>
+
+namespace geiss4pi::shaders {
+
+// ---------------------------------------------------------------------------
+// Preambles
+// ---------------------------------------------------------------------------
+inline const char* kPreambleCore = "#version 330 core\n";
+inline const char* kPreambleVertES = "#version 100\n";
+inline const char* kPreambleFragES = "#version 100\nprecision mediump float;\n";
+
+// ---------------------------------------------------------------------------
+// Shared GLSL snippets (dialect-agnostic bodies)
+// ---------------------------------------------------------------------------
+inline const char* kPaletteFn = R"GLSL(
+vec3 palette(float t, int idx, float phase) {
+    vec3 a, b, c, d;
+    if (idx == 0) { a = vec3(0.5,0.2,0.1); b = vec3(0.5,0.3,0.2); c = vec3(1.0,0.7,0.4); d = vec3(0.0,0.15,0.2); }
+    else if (idx == 1) { a = vec3(0.2,0.4,0.5); b = vec3(0.2,0.3,0.4); c = vec3(1.0,1.0,1.0); d = vec3(0.3,0.5,0.7); }
+    else if (idx == 2) { a = vec3(0.3,0.5,0.4); b = vec3(0.3,0.3,0.4); c = vec3(1.0,1.0,0.7); d = vec3(0.1,0.5,0.4); }
+    else if (idx == 3) { a = vec3(0.6); b = vec3(0.4); c = vec3(1.0); d = vec3(0.0); }
+    else { a = vec3(0.5); b = vec3(0.5); c = vec3(1.0); d = vec3(0.0,0.33,0.67); }
+    return a + b * cos(6.28318 * (c * t + d + phase));
+}
+)GLSL";
+
+inline const char* kMirrorFn = R"GLSL(
+vec2 foldUv(vec2 uv, int mode) {
+    vec2 c = uv - vec2(0.5);
+    if (mode == 1) {
+        c.x = abs(c.x);
+        return c + vec2(0.5);
+    } else if (mode == 2) {
+        float r = length(c);
+        float ang = atan(c.y, c.x);
+        float wedge = 0.78539816; // pi/4 -> 8-fold symmetry
+        ang = mod(ang, wedge * 2.0);
+        if (ang > wedge) ang = wedge * 2.0 - ang;
+        return vec2(cos(ang), sin(ang)) * r + vec2(0.5);
+    }
+    return uv;
+}
+)GLSL";
+
+inline const char* kHashFn = R"GLSL(
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Fullscreen quad vertex shader (used by every fragment shader below)
+// ---------------------------------------------------------------------------
+inline const std::string kQuadVertCore = std::string(kPreambleCore) + R"GLSL(
+in vec2 aPos;
+in vec2 aUv;
+out vec2 vUv;
+void main() {
+    vUv = aUv;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
+inline const std::string kQuadVertES = std::string(kPreambleVertES) + R"GLSL(
+attribute vec2 aPos;
+attribute vec2 aUv;
+varying vec2 vUv;
+void main() {
+    vUv = aUv;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Present pass: blit the effect FBO to the screen.
+// ---------------------------------------------------------------------------
+inline const std::string kPresentFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform sampler2D tex;
+in vec2 vUv;
+out vec4 fragColor;
+void main() { fragColor = vec4(texture(tex, vUv).rgb, 1.0); }
+)GLSL";
+
+inline const std::string kPresentFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform sampler2D tex;
+varying vec2 vUv;
+void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb, 1.0); }
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Solid fullscreen color (used for the beat flash overlay).
+// ---------------------------------------------------------------------------
+inline const std::string kSolidFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform vec3 color;
+out vec4 fragColor;
+void main() { fragColor = vec4(color, 1.0); }
+)GLSL";
+
+inline const std::string kSolidFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform vec3 color;
+void main() { gl_FragColor = vec4(color, 1.0); }
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Waveform seed pass: each vertex is (clipX, clipY, t); color from the palette.
+// ---------------------------------------------------------------------------
+inline const std::string kWaveformVertCore = std::string(kPreambleCore) + R"GLSL(
+in vec3 aPosT;
+uniform int paletteIndex;
+uniform float paletteCyclePhase;
+uniform float brightness;
+out vec3 vColor;
+)GLSL" + kPaletteFn + R"GLSL(
+void main() {
+    gl_Position = vec4(aPosT.xy, 0.0, 1.0);
+    vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
+}
+)GLSL";
+
+inline const std::string kWaveformFragCore = std::string(kPreambleCore) + R"GLSL(
+in vec3 vColor;
+out vec4 fragColor;
+void main() { fragColor = vec4(vColor, 1.0); }
+)GLSL";
+
+inline const std::string kWaveformVertES = std::string(kPreambleVertES) + R"GLSL(
+attribute vec3 aPosT;
+uniform int paletteIndex;
+uniform float paletteCyclePhase;
+uniform float brightness;
+varying vec3 vColor;
+)GLSL" + kPaletteFn + R"GLSL(
+void main() {
+    gl_Position = vec4(aPosT.xy, 0.0, 1.0);
+    vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
+}
+)GLSL";
+
+inline const std::string kWaveformFragES = std::string(kPreambleFragES) + R"GLSL(
+varying vec3 vColor;
+void main() { gl_FragColor = vec4(vColor, 1.0); }
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Common uniform block shared by every effect fragment shader.
+// ---------------------------------------------------------------------------
+inline const char* kEffectUniformsCore = R"GLSL(
+uniform sampler2D prevTex;
+uniform sampler2D spectrumTex;
+uniform float time;
+uniform float zoom;
+uniform float rotate;
+uniform float swirl;
+uniform float wobble;
+uniform float wobbleSpeed;
+uniform float feedback;
+uniform float density;
+uniform int mirrorMode;
+uniform int paletteIndex;
+uniform float paletteCyclePhase;
+uniform float bass;
+uniform float mid;
+uniform float treble;
+uniform float energy;
+uniform float beatImpulse;
+in vec2 vUv;
+out vec4 fragColor;
+)GLSL";
+
+inline const char* kEffectUniformsES = R"GLSL(
+uniform sampler2D prevTex;
+uniform sampler2D spectrumTex;
+uniform float time;
+uniform float zoom;
+uniform float rotate;
+uniform float swirl;
+uniform float wobble;
+uniform float wobbleSpeed;
+uniform float feedback;
+uniform float density;
+uniform int mirrorMode;
+uniform int paletteIndex;
+uniform float paletteCyclePhase;
+uniform float bass;
+uniform float mid;
+uniform float treble;
+uniform float energy;
+uniform float beatImpulse;
+varying vec2 vUv;
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Effect 0: warp_feedback -- Geiss-style polar warp + feedback trails.
+// ---------------------------------------------------------------------------
+inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = length(c);
+    float ang = atan(c.y, c.x);
+    ang += rotate + swirl * r;
+    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0);
+    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
+    float rr = r * zoom;
+    vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    vec3 col = texture(prevTex, warped).rgb;
+    fragColor = vec4(col * feedback, 1.0);
+}
+)GLSL";
+
+inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = length(c);
+    float ang = atan(c.y, c.x);
+    ang += rotate + swirl * r;
+    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0);
+    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
+    float rr = r * zoom;
+    vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    vec3 col = texture2D(prevTex, warped).rgb;
+    gl_FragColor = vec4(col * feedback, 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Effect 1: particles -- procedural audio-reactive particle field (3 fixed
+// layers; `density` scales particle count/size, not the loop trip count, so
+// the loop bound stays a compile-time constant everywhere, incl. old GLES2).
+// ---------------------------------------------------------------------------
+inline const std::string kParticlesFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec3 prevCol = texture(prevTex, uv).rgb * feedback;
+    vec3 glowSum = vec3(0.0);
+    float cellBase = mix(4.0, 18.0, density);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float scale = cellBase * (1.0 + fi * 0.8);
+        vec2 g = uv * scale;
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
+        vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
+        float d = length(f - center);
+        float size = 0.04 + 0.12 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
+        float glow = smoothstep(size, 0.0, d);
+        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.15);
+        glowSum += palette(hue, paletteIndex, 0.0) * glow;
+    }
+    vec3 col = max(prevCol, glowSum * (0.5 + beatImpulse));
+    fragColor = vec4(col, 1.0);
+}
+)GLSL";
+
+inline const std::string kParticlesFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec3 prevCol = texture2D(prevTex, uv).rgb * feedback;
+    vec3 glowSum = vec3(0.0);
+    float cellBase = mix(4.0, 18.0, density);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float scale = cellBase * (1.0 + fi * 0.8);
+        vec2 g = uv * scale;
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
+        vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
+        float d = length(f - center);
+        float size = 0.04 + 0.12 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
+        float glow = smoothstep(size, 0.0, d);
+        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.15);
+        glowSum += palette(hue, paletteIndex, 0.0) * glow;
+    }
+    vec3 col = max(prevCol, glowSum * (0.5 + beatImpulse));
+    gl_FragColor = vec4(col, 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Effect 2: plasma -- layered procedural noise fields modulated by audio bands.
+// ---------------------------------------------------------------------------
+inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    float freqScale = mix(2.0, 8.0, density);
+    float v = 0.0;
+    v += sin((uv.x * freqScale + time * 0.6) + bass * 4.0);
+    v += sin((uv.y * freqScale - time * 0.5) + mid * 3.0);
+    v += sin((uv.x + uv.y) * freqScale + time * 0.3);
+    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.0);
+    float t = v * 0.125 + 0.5;
+    vec3 col = palette(t, paletteIndex, paletteCyclePhase);
+    vec3 prevCol = texture(prevTex, uv).rgb * feedback;
+    fragColor = vec4(max(col * (0.6 + 0.4 * energy), prevCol), 1.0);
+}
+)GLSL";
+
+inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    float freqScale = mix(2.0, 8.0, density);
+    float v = 0.0;
+    v += sin((uv.x * freqScale + time * 0.6) + bass * 4.0);
+    v += sin((uv.y * freqScale - time * 0.5) + mid * 3.0);
+    v += sin((uv.x + uv.y) * freqScale + time * 0.3);
+    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.0);
+    float t = v * 0.125 + 0.5;
+    vec3 col = palette(t, paletteIndex, paletteCyclePhase);
+    vec3 prevCol = texture2D(prevTex, uv).rgb * feedback;
+    gl_FragColor = vec4(max(col * (0.6 + 0.4 * energy), prevCol), 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Effect 3: tunnel -- log-polar "infinite tunnel" with scrolling depth bands.
+// ---------------------------------------------------------------------------
+inline const std::string kTunnelFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = max(length(c), 0.0001);
+    float ang = atan(c.y, c.x);
+    float depth = log(r);
+    float freq = mix(2.0, 10.0, density);
+    float bands = fract(depth * freq - time * 0.6);
+    vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
+    vec2 warped = vec2(cos(ang + rotate), sin(ang + rotate)) * (r * zoom) + vec2(0.5);
+    vec3 prevCol = texture(prevTex, warped).rgb * feedback;
+    vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
+    fragColor = vec4(col, 1.0);
+}
+)GLSL";
+
+inline const std::string kTunnelFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = max(length(c), 0.0001);
+    float ang = atan(c.y, c.x);
+    float depth = log(r);
+    float freq = mix(2.0, 10.0, density);
+    float bands = fract(depth * freq - time * 0.6);
+    vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
+    vec2 warped = vec2(cos(ang + rotate), sin(ang + rotate)) * (r * zoom) + vec2(0.5);
+    vec3 prevCol = texture2D(prevTex, warped).rgb * feedback;
+    vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
+    gl_FragColor = vec4(col, 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Effect 4: spectrum -- FFT bins drawn directly as a radial spectrum, sampled
+// from a small 1D-ish texture (dynamic-index-safe on every GLES2 driver,
+// unlike indexing a uniform float array with a non-constant expression).
+// ---------------------------------------------------------------------------
+inline const std::string kSpectrumFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = length(c);
+    float ang = atan(c.y, c.x);
+    float a01 = (ang + 3.14159265) / 6.2831853;
+    float mag = texture(spectrumTex, vec2(a01, 0.5)).r;
+    float barLen = mix(0.15, 0.48, density) * mag;
+    float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
+    vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
+    vec3 prevCol = texture(prevTex, uv).rgb * feedback * 0.8;
+    fragColor = vec4(max(col, prevCol), 1.0);
+}
+)GLSL";
+
+inline const std::string kSpectrumFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kPaletteFn + R"GLSL(
+void main() {
+    vec2 uv = foldUv(vUv, mirrorMode);
+    vec2 c = uv - vec2(0.5);
+    float r = length(c);
+    float ang = atan(c.y, c.x);
+    float a01 = (ang + 3.14159265) / 6.2831853;
+    float mag = texture2D(spectrumTex, vec2(a01, 0.5)).r;
+    float barLen = mix(0.15, 0.48, density) * mag;
+    float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
+    vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
+    vec3 prevCol = texture2D(prevTex, uv).rgb * feedback * 0.8;
+    gl_FragColor = vec4(max(col, prevCol), 1.0);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Text overlay: textured quad (RGBA glyph atlas from SDL_ttf), alpha-blended,
+// reuses the fullscreen-quad vertex shader's (aPos, aUv) layout.
+// ---------------------------------------------------------------------------
+inline const std::string kTextFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform sampler2D tex;
+uniform vec3 tint;
+in vec2 vUv;
+out vec4 fragColor;
+void main() {
+    vec4 s = texture(tex, vUv);
+    fragColor = vec4(tint * s.r, s.a);
+}
+)GLSL";
+
+inline const std::string kTextFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform sampler2D tex;
+uniform vec3 tint;
+varying vec2 vUv;
+void main() {
+    vec4 s = texture2D(tex, vUv);
+    gl_FragColor = vec4(tint * s.r, s.a);
+}
+)GLSL";
+
+// ---------------------------------------------------------------------------
+// Flat color rect with alpha (dim backdrops, panels, accent bars, progress
+// dots for the setup-wizard UI -- docs/architecture.md#ui). Reuses the
+// fullscreen-quad vertex shader's (aPos, aUv) layout (uv unused here).
+// ---------------------------------------------------------------------------
+inline const std::string kColorFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform vec4 color;
+out vec4 fragColor;
+void main() {
+    fragColor = color;
+}
+)GLSL";
+
+inline const std::string kColorFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform vec4 color;
+void main() {
+    gl_FragColor = color;
+}
+)GLSL";
+
+} // namespace geiss4pi::shaders

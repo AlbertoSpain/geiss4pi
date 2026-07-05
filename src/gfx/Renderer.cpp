@@ -1,0 +1,331 @@
+#include "gfx/Renderer.h"
+#include "gfx/GlHeaders.h"
+#include "gfx/Shaders.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+
+namespace geiss4pi {
+
+namespace {
+constexpr size_t kWaveformPoints = 512;
+constexpr size_t kSpectrumTexSize = 32;
+
+// GL enum/API availability differs by dialect and is resolved at compile time
+// (each platform only ever compiles one GL header set -- see GlHeaders.h), not
+// at runtime.
+#if GEISS4PI_GL_CORE
+constexpr GLenum kFboInternalFormat = GL_RGBA8; // desktop core: sized internal format
+constexpr GLenum kSpectrumFormat = GL_RED;      // GL_LUMINANCE was removed from core
+#else
+constexpr GLenum kFboInternalFormat = GL_RGBA;  // GLES2 core: format == internalformat
+constexpr GLenum kSpectrumFormat = GL_LUMINANCE; // GLES2 core has no GL_RED
+#endif
+} // namespace
+
+Renderer::~Renderer() { shutdown(); }
+
+unsigned Renderer::compileShader(unsigned type, const char* src) {
+    unsigned shader = glCreateShader(type);
+    glShaderSource(shader, 1, &src, nullptr);
+    glCompileShader(shader);
+    int ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+        std::fprintf(stderr, "Shader compile error: %s\n", log);
+    }
+    return shader;
+}
+
+unsigned Renderer::linkProgram(const char* vertSrc, const char* fragSrc,
+                                std::initializer_list<std::pair<int, const char*>> attribs) {
+    unsigned vs = compileShader(GL_VERTEX_SHADER, vertSrc);
+    unsigned fs = compileShader(GL_FRAGMENT_SHADER, fragSrc);
+    unsigned prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    for (const auto& kv : attribs) {
+        glBindAttribLocation(prog, static_cast<GLuint>(kv.first), kv.second);
+    }
+    glLinkProgram(prog);
+    int ok = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+        std::fprintf(stderr, "Program link error: %s\n", log);
+    }
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return prog;
+}
+
+void Renderer::createFbo(unsigned& fbo, unsigned& tex, int w, int h) {
+    // GLES2 core only accepts unsized internal formats (format == internalformat);
+    // GL_RGBA8 as an internalformat is a desktop-GL-ism, so branch on dialect.
+    GLenum internalFormat = kFboInternalFormat;
+
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        std::fprintf(stderr, "Framebuffer incomplete: 0x%x\n", status);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
+    useGLES_ = useGLES;
+    internalW_ = internalWidth;
+    internalH_ = internalHeight;
+
+    createFbo(fbos_[0], texs_[0], internalW_, internalH_);
+    createFbo(fbos_[1], texs_[1], internalW_, internalH_);
+
+    for (unsigned fbo : fbos_) {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, internalW_, internalH_);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    // Fullscreen quad: pos.xy, uv.xy
+    float quad[] = {
+        -1.f, -1.f, 0.f, 0.f, 1.f, -1.f, 1.f, 0.f, 1.f, 1.f, 1.f, 1.f,
+        -1.f, -1.f, 0.f, 0.f, 1.f, 1.f,  1.f, 1.f, -1.f, 1.f, 0.f, 1.f,
+    };
+#if GEISS4PI_GL_CORE
+    glGenVertexArrays(1, &quadVao_); // core profile requires a bound VAO; ES2 core has none
+#endif
+    glGenBuffers(1, &quadVbo_);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(quadVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
+
+    // Waveform dynamic buffer: vec3 (clipX, clipY, t) per point.
+    waveCapacity_ = kWaveformPoints;
+#if GEISS4PI_GL_CORE
+    glGenVertexArrays(1, &waveVao_);
+#endif
+    glGenBuffers(1, &waveVbo_);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(waveVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
+    glBufferData(GL_ARRAY_BUFFER, waveCapacity_ * 3 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
+
+    // Spectrum texture: a 32x1 single-channel strip sampled by the `spectrum`
+    // effect. Using a texture (instead of a uniform float array) sidesteps
+    // dynamic-array-indexing portability concerns on older GLES2 drivers.
+    // Single-channel format differs by dialect: desktop core profile dropped
+    // GL_LUMINANCE (use GL_RED instead); GLES2 core only has GL_LUMINANCE.
+    GLenum specFormat = kSpectrumFormat;
+    glGenTextures(1, &spectrumTex_);
+    glBindTexture(GL_TEXTURE_2D, spectrumTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, specFormat, static_cast<int>(kSpectrumTexSize), 1, 0, specFormat,
+                 GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    const std::string& quadVert = useGLES_ ? shaders::kQuadVertES : shaders::kQuadVertCore;
+    const std::string& waveVert = useGLES_ ? shaders::kWaveformVertES : shaders::kWaveformVertCore;
+    const std::string& waveFrag = useGLES_ ? shaders::kWaveformFragES : shaders::kWaveformFragCore;
+    const std::string& presentFrag = useGLES_ ? shaders::kPresentFragES : shaders::kPresentFragCore;
+    const std::string& solidFrag = useGLES_ ? shaders::kSolidFragES : shaders::kSolidFragCore;
+
+    effectPrograms_[static_cast<int>(EffectType::WarpFeedback)] = linkProgram(
+        quadVert.c_str(), (useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore).c_str(),
+        {{0, "aPos"}, {1, "aUv"}});
+    effectPrograms_[static_cast<int>(EffectType::Particles)] = linkProgram(
+        quadVert.c_str(), (useGLES_ ? shaders::kParticlesFragES : shaders::kParticlesFragCore).c_str(),
+        {{0, "aPos"}, {1, "aUv"}});
+    effectPrograms_[static_cast<int>(EffectType::Plasma)] = linkProgram(
+        quadVert.c_str(), (useGLES_ ? shaders::kPlasmaFragES : shaders::kPlasmaFragCore).c_str(),
+        {{0, "aPos"}, {1, "aUv"}});
+    effectPrograms_[static_cast<int>(EffectType::Tunnel)] = linkProgram(
+        quadVert.c_str(), (useGLES_ ? shaders::kTunnelFragES : shaders::kTunnelFragCore).c_str(),
+        {{0, "aPos"}, {1, "aUv"}});
+    effectPrograms_[static_cast<int>(EffectType::Spectrum)] = linkProgram(
+        quadVert.c_str(), (useGLES_ ? shaders::kSpectrumFragES : shaders::kSpectrumFragCore).c_str(),
+        {{0, "aPos"}, {1, "aUv"}});
+
+    presentProgram_ = linkProgram(quadVert.c_str(), presentFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
+    solidProgram_ = linkProgram(quadVert.c_str(), solidFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
+    waveformProgram_ = linkProgram(waveVert.c_str(), waveFrag.c_str(), {{0, "aPosT"}});
+
+    return true;
+}
+
+void Renderer::resize(int displayWidth, int displayHeight) {
+    displayW_ = displayWidth;
+    displayH_ = displayHeight;
+}
+
+void Renderer::drawFullscreenQuad() {
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(quadVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
+}
+
+void Renderer::setEffectUniforms(unsigned program, const RenderParams& p, float time) {
+    glUniform1i(glGetUniformLocation(program, "prevTex"), 0);
+    glUniform1i(glGetUniformLocation(program, "spectrumTex"), 1);
+    glUniform1f(glGetUniformLocation(program, "time"), time);
+    glUniform1f(glGetUniformLocation(program, "zoom"), p.zoom);
+    glUniform1f(glGetUniformLocation(program, "rotate"), p.rotate);
+    glUniform1f(glGetUniformLocation(program, "swirl"), p.swirl);
+    glUniform1f(glGetUniformLocation(program, "wobble"), p.wobble);
+    glUniform1f(glGetUniformLocation(program, "wobbleSpeed"), p.wobbleSpeed);
+    glUniform1f(glGetUniformLocation(program, "feedback"), p.feedback);
+    glUniform1f(glGetUniformLocation(program, "density"), p.density);
+    glUniform1i(glGetUniformLocation(program, "mirrorMode"), p.mirror);
+    glUniform1i(glGetUniformLocation(program, "paletteIndex"), p.paletteIndex);
+    glUniform1f(glGetUniformLocation(program, "paletteCyclePhase"), p.paletteCyclePhase);
+    glUniform1f(glGetUniformLocation(program, "bass"), p.bass);
+    glUniform1f(glGetUniformLocation(program, "mid"), p.mid);
+    glUniform1f(glGetUniformLocation(program, "treble"), p.treble);
+    glUniform1f(glGetUniformLocation(program, "energy"), p.energy);
+    glUniform1f(glGetUniformLocation(program, "beatImpulse"), p.beatImpulse);
+}
+
+void Renderer::renderFrame(const RenderParams& params, const std::vector<float>& waveform,
+                            const std::array<float, 32>& spectrumBins, float time) {
+    int writeIndex = 1 - currentIndex_;
+    unsigned prevTex = texs_[currentIndex_];
+    unsigned targetFbo = fbos_[writeIndex];
+
+    // Upload the latest spectrum snapshot (cheap: 32 bytes).
+    uint8_t specBytes[kSpectrumTexSize];
+    for (size_t i = 0; i < kSpectrumTexSize; ++i) {
+        specBytes[i] = static_cast<uint8_t>(std::clamp(spectrumBins[i], 0.f, 1.f) * 255.f);
+    }
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, spectrumTex_);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<int>(kSpectrumTexSize), 1, kSpectrumFormat,
+                     GL_UNSIGNED_BYTE, specBytes);
+
+    // --- Effect pass: writes this frame's base layer into the target FBO. ---
+    int effectIdx = std::clamp(params.effect, 0, static_cast<int>(EffectType::Count) - 1);
+    unsigned effectProgram = effectPrograms_[effectIdx];
+
+    glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);
+    glViewport(0, 0, internalW_, internalH_);
+    glDisable(GL_BLEND);
+    glUseProgram(effectProgram);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, prevTex);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, spectrumTex_);
+    setEffectUniforms(effectProgram, params, time);
+    drawFullscreenQuad();
+
+    // --- Seed pass: draw the audio waveform additively on top (unless disabled). ---
+    if (params.waveformMode != 3) { // 3 == "none"
+        size_t n = waveform.size();
+        size_t stride = std::max<size_t>(1, n / kWaveformPoints);
+        std::vector<float> verts;
+        verts.reserve(kWaveformPoints * 3);
+        size_t count = 0;
+        for (size_t i = 0; i + stride <= n && count < kWaveformPoints; i += stride, ++count) {
+            float t = static_cast<float>(count) / static_cast<float>(kWaveformPoints - 1);
+            float x, y;
+            if (params.waveformMode == 1) { // circle
+                float ang = t * 2.f * 3.14159265f;
+                float radius = 0.3f + waveform[i] * params.waveformAmplitude;
+                x = std::cos(ang) * radius;
+                y = std::sin(ang) * radius;
+            } else { // line or dots
+                x = t * 2.f - 1.f;
+                y = waveform[i] * params.waveformAmplitude;
+            }
+            verts.push_back(x);
+            verts.push_back(y);
+            verts.push_back(t);
+        }
+
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE); // additive
+        glUseProgram(waveformProgram_);
+        glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
+        glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
+        glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), params.waveformBrightness);
+#if GEISS4PI_GL_CORE
+        glBindVertexArray(waveVao_);
+#endif
+        glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+        if (!verts.empty()) {
+            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(verts.size() * sizeof(float)), verts.data());
+        }
+        unsigned primitive = (params.waveformMode == 2) ? GL_POINTS : GL_LINE_STRIP;
+        glLineWidth(std::max(1.f, params.waveformThickness));
+        glDrawArrays(primitive, 0, static_cast<int>(count));
+#if GEISS4PI_GL_CORE
+        glBindVertexArray(0);
+#endif
+    }
+
+    // --- Beat flash: additive fullscreen white quad. ---
+    if (params.flash > 0.001f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(solidProgram_);
+        glUniform3f(glGetUniformLocation(solidProgram_, "color"), params.flash, params.flash, params.flash);
+        drawFullscreenQuad();
+    }
+
+    glDisable(GL_BLEND);
+    currentIndex_ = writeIndex;
+
+    // --- Present pass: blit the frame we just wrote to the default framebuffer. ---
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, displayW_, displayH_);
+    glUseProgram(presentProgram_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
+    glUniform1i(glGetUniformLocation(presentProgram_, "tex"), 0);
+    drawFullscreenQuad();
+}
+
+void Renderer::shutdown() {
+    // Process exit reclaims all GL resources; explicit teardown is intentionally
+    // omitted for this MVP (revisit if the renderer needs to be reinitialized
+    // without a process restart, e.g. for resolution-fallback in Phase 1).
+}
+
+} // namespace geiss4pi

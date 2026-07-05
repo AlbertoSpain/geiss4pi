@@ -1,0 +1,23 @@
+[Unit]
+Description=geiss4pi music visualizer
+# Wait for the graphical/multi-user target and for udev to settle so
+# /dev/dri and /dev/input are populated (DRM/KMS + evdev, no X11/desktop).
+After=multi-user.target systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=simple
+# Runs as a dedicated, unprivileged user (no root) that is a member of the
+# render/input/audio/video groups for DRM master + evdev + PipeWire access
+# (see docs/image-build.md). Create the user/groups during image provisioning:
+#   useradd -r -m -G render,input,audio,video geiss4pi
+User=geiss4pi
+Group=geiss4pi
+WorkingDirectory=/opt/geiss4pi
+Environment=SDL_VIDEODRIVER=kmsdrm
+ExecStart=/opt/geiss4pi/geiss4pi
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

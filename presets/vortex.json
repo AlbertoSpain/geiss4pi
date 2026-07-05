@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "name": "Vortex",
+  "effect": "warp_feedback",
+  "density": 0.7,
+  "mirror": "kaleidoscope",
+  "warp": { "zoom": 0.99, "rotate": 0.015, "swirl": 0.8, "wobble": 0.1, "wobble_speed": 0.5 },
+  "feedback": 0.96,
+  "waveform": { "mode": "line", "amplitude": 0.3, "thickness": 2.0, "brightness": 1.0 },
+  "palette": { "name": "rainbow", "cycle_speed": 0.15 },
+  "beat": { "flash": 0.3, "zoom_kick": 0.015, "rotate_kick": 0.03, "decay": 6.0 },
+  "audio_mod": { "bass_to_zoom": 0.5, "treble_to_brightness": 0.3 },
+  "transition_s": 2.0
+}
