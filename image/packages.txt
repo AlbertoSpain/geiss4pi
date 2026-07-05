@@ -1,4 +1,4 @@
-# geiss4pi packages for the appliance image (Raspberry Pi OS Lite, Bookworm armhf)
+# geiss4pi packages for the appliance image (Raspberry Pi OS Lite, 64-bit/arm64)
 # Used by image/build-pi-gen-stage.sh and documented in docs/image-build.md.
 # Install with: xargs -a packages.txt sudo apt install --no-install-recommends -y
 

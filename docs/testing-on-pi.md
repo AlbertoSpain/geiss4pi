@@ -15,9 +15,12 @@ surprises.
 
 ## 1. Flash the OS
 
-1. Open Raspberry Pi Imager, choose **Raspberry Pi OS Lite (32-bit)** — codename
-   **Bookworm**. Do *not* use the 64-bit build; the vc4/GLES2 stack this project
-   targets is best supported on 32-bit (armhf) for the 3B+.
+1. Open Raspberry Pi Imager, choose **Raspberry Pi OS Lite (64-bit)**. The Pi 3B+'s
+   Cortex-A53 cores are 64-bit capable and this is the officially recommended build
+   for it -- 32-bit is now only intended for very old models (Pi 1, Pi 2, Zero).
+   An earlier version of this guide suggested 32-bit for supposedly better GLES2/vc4
+   driver support; that reasoning was wrong (an outdated assumption, not a real
+   constraint) and has been corrected.
 2. Before writing, click the gear icon (⚙) to open **OS customization** and set:
    - hostname (e.g. `geiss4pi`)
    - enable SSH (password or your public key)

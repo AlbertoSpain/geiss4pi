@@ -72,7 +72,7 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 
 ## Phase 6 — Appliance image (scaffold only, not yet buildable end-to-end)
 
-- [x] armhf cross-compilation toolchain file (`cmake/toolchain-armhf.cmake`) --
+- [x] arm64 cross-compilation toolchain file (`cmake/toolchain-arm64.cmake`) --
       **not yet validated against a real sysroot**
 - [x] Image artifact scaffold (`image/`): package list, systemd units, first-boot
       script, manual-provisioning instructions

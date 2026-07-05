@@ -6,8 +6,9 @@ done. This document describes the target design; implementation lands in Phase 6
 
 ## Base and tooling
 
-- **Base**: Raspberry Pi OS Lite (Bookworm, armhf) — best hardware support for the 3B+
-  (vc4 KMS driver, BlueZ, PipeWire) with a minimal footprint.
+- **Base**: Raspberry Pi OS Lite (64-bit/arm64) — the officially recommended build for
+  the Pi 3B+ (its Cortex-A53 cores are 64-bit capable; 32-bit is only for much older
+  models). Full vc4 KMS driver, BlueZ, and PipeWire support, minimal footprint.
 - **Builder**: [pi-gen](https://github.com/RPi-Distro/pi-gen) with a custom stage
   (`image/stage-geiss4pi/`) layered after `stage2`. Reproducible builds via Docker
   (`build-docker.sh`).
@@ -16,7 +17,7 @@ done. This document describes the target design; implementation lands in Phase 6
 
 1. **Runtime packages**: `pipewire`, `wireplumber`, `libpipewire-0.3`, `bluez`,
    `libdrm`, `libgbm`, `libegl`, `libgles2`, `libinput`.
-2. **geiss4pi binary + assets**: cross-compiled (armhf) engine, built-in presets,
+2. **geiss4pi binary + assets**: cross-compiled (arm64) engine, built-in presets,
    default config.
 3. **systemd units**:
    - `geiss4pi.service` — starts the engine on `multi-user.target`, runs as a dedicated
@@ -61,7 +62,7 @@ unaffected either way.
 
 ## Development install (before the image exists)
 
-On a stock Raspberry Pi OS Lite (Bookworm), building natively on the Pi itself:
+On a stock Raspberry Pi OS Lite (64-bit), building natively on the Pi itself:
 
 ```sh
 sudo apt install --no-install-recommends \
@@ -80,7 +81,7 @@ docs/architecture.md#gfx); `SDL_VIDEODRIVER=kmsdrm` is what makes SDL render dir
 a DRM/KMS plane instead of needing X11/Wayland.
 
 Cross-compilation from an x86/ARM64 host uses the CMake toolchain file
-`cmake/toolchain-armhf.cmake` against a Bookworm armhf sysroot (not yet validated against
+`cmake/toolchain-arm64.cmake` against an arm64 sysroot (not yet validated against
 a real sysroot -- see the file's own comments and docs/roadmap.md).
 
 ## Validation checklist (per release image)

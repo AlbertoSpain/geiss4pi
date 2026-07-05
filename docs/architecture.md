@@ -182,7 +182,7 @@ then reduce effect complexity. FPS is measured continuously; the fallback is aut
 ```
 docs/            design documents
 presets/         built-in JSON presets (9, covering all 5 effect types)
-cmake/           toolchain-armhf.cmake (cross-compilation, not yet validated)
+cmake/           toolchain-arm64.cmake (cross-compilation, not yet validated)
 src/
   audio/         AudioSource impls (Synthetic, SdlCapture, PipeWire), RingBuffer, AudioOutput
   analysis/      FFT, features, beat/BPM/novelty, MusicalState, Analyzer

@@ -20,7 +20,7 @@ has been validated on real hardware).
 
 ## Manual provisioning (today)
 
-On a stock Raspberry Pi OS Lite (Bookworm, 32-bit) with the engine already
+On a stock Raspberry Pi OS Lite (64-bit) with the engine already
 built (see [docs/image-build.md](../docs/image-build.md#development-install)):
 
 ```sh
