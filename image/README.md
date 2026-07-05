@@ -16,7 +16,8 @@ has been validated on real hardware).
 | --- | --- |
 | `packages.txt` | Runtime `apt` packages (PipeWire, BlueZ, DRM/GLES2, SDL2, curl, fonts) |
 | `geiss4pi.service` | systemd unit: runs the engine on boot, no desktop, as an unprivileged user |
-| `geiss4pi-first-boot.service` + `first-boot.sh` | One-time Bluetooth naming/discoverability setup |
+| `geiss4pi-first-boot.service` + `first-boot.sh` | One-time Bluetooth naming/discoverability setup, A2DP-only bluetoothd override |
+| `bluetooth-a2dp-only.conf` | systemd drop-in disabling HFP/HSP in bluetoothd (media-only appliance; see file for why) |
 
 ## Manual provisioning (today)
 
@@ -28,7 +29,7 @@ sudo xargs -a image/packages.txt apt install --no-install-recommends -y
 
 sudo useradd -r -m -G render,input,audio,video geiss4pi || true
 sudo mkdir -p /opt/geiss4pi
-sudo cp build/geiss4pi image/first-boot.sh /opt/geiss4pi/
+sudo cp build/geiss4pi image/first-boot.sh image/bluetooth-a2dp-only.conf /opt/geiss4pi/
 sudo chmod +x /opt/geiss4pi/geiss4pi /opt/geiss4pi/first-boot.sh
 sudo cp -r presets /opt/geiss4pi/presets
 sudo chown -R geiss4pi:geiss4pi /opt/geiss4pi
