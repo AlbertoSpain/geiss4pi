@@ -65,6 +65,35 @@ inline const char* kHashFn = R"GLSL(
 float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 )GLSL";
 
+// Portable (GLSL ES 100 compatible, no derivatives) 2D value noise + a
+// 2-octave turbulence helper. Used to give the warp effects genuine per-pixel
+// organic variation -- the real Geiss plugin (github.com/geissomatik/geiss,
+// BSD-3-Clause, see Proc_map.cpp) drives its warp from a precomputed
+// per-pixel offset map that's regenerated in scrolling chunks over time, so
+// neighbouring pixels don't all distort identically; a pure closed-form
+// radial formula (rotate/swirl/wobble as a function of radius only, our
+// original approach) is rotationally symmetric and reads as much "cleaner"/
+// more mechanical than the original's chunky, boiling look. Live per-pixel
+// noise is the natural modern-GPU equivalent of that idea without needing a
+// separate chunk-scanning map texture/subsystem.
+inline const char* kNoiseFn = R"GLSL(
+float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+}
+vec2 turbulenceUv(vec2 p, float t) {
+    float n1 = valueNoise(p * 3.0 + vec2(t * 0.31, -t * 0.19)) - 0.5;
+    float n2 = valueNoise(p * 7.0 + vec2(-t * 0.47, t * 0.28)) - 0.5;
+    return vec2(n1, n2);
+}
+)GLSL";
+
 // ---------------------------------------------------------------------------
 // Fullscreen quad vertex shader (used by every fragment shader below)
 // ---------------------------------------------------------------------------
@@ -209,7 +238,7 @@ varying vec2 vUv;
 // ---------------------------------------------------------------------------
 // Effect 0: warp_feedback -- Geiss-style polar warp + feedback trails.
 // ---------------------------------------------------------------------------
-inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + R"GLSL(
+inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kNoiseFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -220,12 +249,17 @@ void main() {
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
     float rr = r * zoom;
     vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    // Per-pixel organic turbulence (see kNoiseFn comment) -- amplitude driven
+    // by the preset's `wobble` and by treble energy, so it breathes with the
+    // music instead of being purely time-driven.
+    vec2 turb = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
+    warped += turb;
     vec3 col = texture(prevTex, warped).rgb;
     fragColor = vec4(col * feedback, 1.0);
 }
 )GLSL";
 
-inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + R"GLSL(
+inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kNoiseFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -236,6 +270,8 @@ void main() {
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
     float rr = r * zoom;
     vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    vec2 turb = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
+    warped += turb;
     vec3 col = texture2D(prevTex, warped).rgb;
     gl_FragColor = vec4(col * feedback, 1.0);
 }

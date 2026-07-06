@@ -89,3 +89,10 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 - Pi 5 profile with richer shaders (same architecture)
 - Real particle-instancing effect (current `particles` is a procedural fragment-shader
   field, not GPU point-sprite instancing)
+- More Geiss-derived overlay effects, faithfully adapted to our GLSL/feedback
+  pipeline (see THIRD_PARTY_NOTICES.md): radial particle bursts ("Nuclide"),
+  scrolling grid flashes, "chaser" dots, shade-bob blooms -- these composite on
+  top of the warp in the original and are a lot of why it reads as richer than
+  our current single-shader effects. `warp_feedback`'s per-pixel turbulence
+  (added after studying the real algorithm) is the first step; these overlays
+  are the natural next ones.
