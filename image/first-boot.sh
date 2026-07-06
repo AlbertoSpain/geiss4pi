@@ -10,12 +10,33 @@ mkdir -p /var/lib/geiss4pi
 # Restrict bluetoothd to A2DP Sink/AVRCP (media only), disabling HFP/HSP --
 # see bluetooth-a2dp-only.conf for why (real Pi 3B testing showed failed
 # Hands-Free negotiation attempts disrupting the A2DP media stream).
-SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-if [ -f "$SCRIPT_DIR/bluetooth-a2dp-only.conf" ]; then
+#
+# The bluetoothd binary path varies across distros/bluez versions -- a
+# hardcoded path in the drop-in caused systemd exit 203 (exec failed) on real
+# Pi OS. Detect it at runtime instead and only install the override if found,
+# so a wrong guess can never crash-loop bluetooth.service.
+BLUETOOTHD_BIN=$(command -v bluetoothd 2>/dev/null || true)
+if [ -z "$BLUETOOTHD_BIN" ]; then
+  for candidate in /usr/lib/bluetooth/bluetoothd /usr/libexec/bluetooth/bluetoothd \
+                   /usr/sbin/bluetoothd /usr/local/lib/bluetooth/bluetoothd; do
+    if [ -x "$candidate" ]; then
+      BLUETOOTHD_BIN="$candidate"
+      break
+    fi
+  done
+fi
+if [ -n "$BLUETOOTHD_BIN" ]; then
   mkdir -p /etc/systemd/system/bluetooth.service.d
-  cp "$SCRIPT_DIR/bluetooth-a2dp-only.conf" /etc/systemd/system/bluetooth.service.d/override.conf
+  cat > /etc/systemd/system/bluetooth.service.d/override.conf <<EOF
+[Service]
+ExecStart=
+ExecStart=$BLUETOOTHD_BIN --noplugin=hfp_hf,hfp_ag,hsp_hs,hsp_ag
+EOF
   systemctl daemon-reload || true
   systemctl restart bluetooth || true
+else
+  echo "geiss4pi first-boot: bluetoothd binary not found in any known location;" >&2
+  echo "  skipping A2DP-only override (see image/bluetooth-a2dp-only.conf)" >&2
 fi
 
 # Friendly, discoverable Bluetooth name so pairing from a phone is obvious.
