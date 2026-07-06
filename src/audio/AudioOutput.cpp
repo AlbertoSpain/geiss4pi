@@ -67,9 +67,17 @@ std::vector<std::string> AudioOutput::listSinks() {
 
 std::optional<std::string> AudioOutput::findSinkContaining(const std::string& substr) {
     std::string needle = toLower(substr);
-    for (const auto& name : listSinks()) {
-        if (toLower(name).find(needle) != std::string::npos) return name;
+    auto allSinks = listSinks();
+    std::fprintf(stderr, "AudioOutput: searching for sink containing '%s' in: ", substr.c_str());
+    for (const auto& s : allSinks) std::fprintf(stderr, "[%s] ", s.c_str());
+    std::fprintf(stderr, "\n");
+    for (const auto& name : allSinks) {
+        if (toLower(name).find(needle) != std::string::npos) {
+            std::fprintf(stderr, "AudioOutput: found matching sink: '%s'\n", name.c_str());
+            return name;
+        }
     }
+    std::fprintf(stderr, "AudioOutput: no sink found containing '%s'\n", substr.c_str());
     return std::nullopt;
 }
 
@@ -103,6 +111,8 @@ bool AudioOutput::ensureCombinedSink(const std::string& hdmiSink, const std::str
 }
 
 bool AudioOutput::configureOutput(AudioOutputMode mode) {
+    std::fprintf(stderr, "AudioOutput: configuring output mode: %s\n",
+                 mode == AudioOutputMode::Hdmi ? "HDMI" : mode == AudioOutputMode::Jack ? "Jack" : "Both");
     auto hdmi = findSinkContaining("hdmi");
     auto jack = findSinkContaining("analog");
     if (!jack) jack = findSinkContaining("headphone");
@@ -110,21 +120,25 @@ bool AudioOutput::configureOutput(AudioOutputMode mode) {
     switch (mode) {
         case AudioOutputMode::Hdmi:
             if (!hdmi) {
-                std::fprintf(stderr, "AudioOutput: no HDMI sink found\n");
+                std::fprintf(stderr, "AudioOutput: FATAL - no HDMI sink found\n");
                 return false;
             }
+            std::fprintf(stderr, "AudioOutput: setting default sink to HDMI: %s\n", hdmi->c_str());
             return setDefaultSink(*hdmi);
         case AudioOutputMode::Jack:
             if (!jack) {
-                std::fprintf(stderr, "AudioOutput: no analog/jack sink found\n");
+                std::fprintf(stderr, "AudioOutput: FATAL - no analog/jack sink found\n");
                 return false;
             }
+            std::fprintf(stderr, "AudioOutput: setting default sink to Jack: %s\n", jack->c_str());
             return setDefaultSink(*jack);
         case AudioOutputMode::Both:
             if (!hdmi || !jack) {
-                std::fprintf(stderr, "AudioOutput: need both an HDMI and a jack sink for 'Both'\n");
+                std::fprintf(stderr, "AudioOutput: FATAL - need both HDMI and Jack for 'Both' mode (hdmi=%s, jack=%s)\n",
+                             hdmi ? hdmi->c_str() : "NOT FOUND", jack ? jack->c_str() : "NOT FOUND");
                 return false;
             }
+            std::fprintf(stderr, "AudioOutput: creating combined sink from HDMI+Jack\n");
             if (!ensureCombinedSink(*hdmi, *jack)) return false;
             return setDefaultSink("geiss4pi-out");
     }
