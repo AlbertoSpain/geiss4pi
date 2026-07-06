@@ -105,22 +105,40 @@ int main(int argc, char** argv) {
     }
 #endif
 
+    // Parse quality preset
+    std::string qualityMode =
+#if GEISS4PI_GL_CORE
+        "high";  // Desktop: default to full resolution
+#else
+        "medium";  // Pi: default to balanced
+#endif
+    int internalW = 1280, internalH = 720;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
+            qualityMode = argv[++i];
+        }
+    }
+
+    if (qualityMode == "low") {
+        internalW = 640; internalH = 360;
+    } else if (qualityMode == "medium") {
+        internalW = 854; internalH = 480;
+    } else if (qualityMode == "high") {
+        internalW = 1280; internalH = 720;
+    } else {
+        std::fprintf(stderr, "Unknown --quality '%s' (use: low, medium, high)\n", qualityMode.c_str());
+        internalW = 854; internalH = 480;  // Fallback to medium
+    }
+    std::printf("Internal render resolution: %dx%d (%s)\n", internalW, internalH, qualityMode.c_str());
+
     SdlGlContext glContext;
     if (!glContext.init(1280, 720, "geiss4pi")) {
         std::fprintf(stderr, "Failed to initialize GL context\n");
         return 1;
     }
 
-#if GEISS4PI_GL_CORE
-    constexpr int kInternalW = 1280, kInternalH = 720;
-#else
-    // The Pi 3B/3B+'s VideoCore IV GPU (GLES2 only) can't keep up with the
-    // multi-pass feedback shaders at 720p in real time; render internally at
-    // a lower resolution and let the final blit upscale to the native output.
-    constexpr int kInternalW = 854, kInternalH = 480;
-#endif
     Renderer renderer;
-    if (!renderer.init(kInternalW, kInternalH, glContext.usesGLES())) {
+    if (!renderer.init(internalW, internalH, glContext.usesGLES())) {
         std::fprintf(stderr, "Failed to initialize renderer\n");
         return 1;
     }

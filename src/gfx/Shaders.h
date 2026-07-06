@@ -249,13 +249,14 @@ void main() {
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
     float rr = r * zoom;
     vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
-    // Per-pixel organic turbulence (see kNoiseFn comment) -- amplitude driven
-    // by the preset's `wobble` and by treble energy, so it breathes with the
-    // music instead of being purely time-driven.
-    vec2 turb = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
-    warped += turb;
+    // Enhanced multi-layer turbulence for richer organic motion
+    vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
+    vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
+    warped += turb1 + turb2;
     vec3 col = texture(prevTex, warped).rgb;
-    fragColor = vec4(col * feedback, 1.0);
+    // Slightly increased feedback (0.95-0.99) for richer trails, with bass boost
+    float enhancedFeedback = mix(feedback, 1.0, bass * 0.04);
+    fragColor = vec4(col * enhancedFeedback, 1.0);
 }
 )GLSL";
 
@@ -270,10 +271,14 @@ void main() {
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
     float rr = r * zoom;
     vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
-    vec2 turb = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
-    warped += turb;
+    // Enhanced multi-layer turbulence for richer organic motion
+    vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
+    vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
+    warped += turb1 + turb2;
     vec3 col = texture2D(prevTex, warped).rgb;
-    gl_FragColor = vec4(col * feedback, 1.0);
+    // Slightly increased feedback (0.95-0.99) for richer trails, with bass boost
+    float enhancedFeedback = mix(feedback, 1.0, bass * 0.04);
+    gl_FragColor = vec4(col * enhancedFeedback, 1.0);
 }
 )GLSL";
 
@@ -287,22 +292,23 @@ void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec3 prevCol = texture(prevTex, uv).rgb * feedback;
     vec3 glowSum = vec3(0.0);
-    float cellBase = mix(4.0, 18.0, density);
-    for (int i = 0; i < 3; i++) {
+    float cellBase = mix(4.0, 22.0, density);
+    // Four layers (instead of 3) for richer particle field depth
+    for (int i = 0; i < 4; i++) {
         float fi = float(i);
-        float scale = cellBase * (1.0 + fi * 0.8);
+        float scale = cellBase * (1.0 + fi * 0.7);
         vec2 g = uv * scale;
         vec2 cell = floor(g);
         vec2 f = fract(g);
         vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
         vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
         float d = length(f - center);
-        float size = 0.04 + 0.12 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
+        float size = 0.05 + 0.14 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
         float glow = smoothstep(size, 0.0, d);
-        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.15);
-        glowSum += palette(hue, paletteIndex, 0.0) * glow;
+        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.12);
+        glowSum += palette(hue, paletteIndex, 0.0) * glow * (0.8 + fi * 0.05);
     }
-    vec3 col = max(prevCol, glowSum * (0.5 + beatImpulse));
+    vec3 col = max(prevCol, glowSum * (0.6 + beatImpulse * 0.4));
     fragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -312,22 +318,23 @@ void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec3 prevCol = texture2D(prevTex, uv).rgb * feedback;
     vec3 glowSum = vec3(0.0);
-    float cellBase = mix(4.0, 18.0, density);
-    for (int i = 0; i < 3; i++) {
+    float cellBase = mix(4.0, 22.0, density);
+    // Four layers (instead of 3) for richer particle field depth
+    for (int i = 0; i < 4; i++) {
         float fi = float(i);
-        float scale = cellBase * (1.0 + fi * 0.8);
+        float scale = cellBase * (1.0 + fi * 0.7);
         vec2 g = uv * scale;
         vec2 cell = floor(g);
         vec2 f = fract(g);
         vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
         vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
         float d = length(f - center);
-        float size = 0.04 + 0.12 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
+        float size = 0.05 + 0.14 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
         float glow = smoothstep(size, 0.0, d);
-        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.15);
-        glowSum += palette(hue, paletteIndex, 0.0) * glow;
+        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.12);
+        glowSum += palette(hue, paletteIndex, 0.0) * glow * (0.8 + fi * 0.05);
     }
-    vec3 col = max(prevCol, glowSum * (0.5 + beatImpulse));
+    vec3 col = max(prevCol, glowSum * (0.6 + beatImpulse * 0.4));
     gl_FragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -338,32 +345,36 @@ void main() {
 inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    float freqScale = mix(2.0, 8.0, density);
+    float freqScale = mix(2.0, 10.0, density);
     float v = 0.0;
-    v += sin((uv.x * freqScale + time * 0.6) + bass * 4.0);
-    v += sin((uv.y * freqScale - time * 0.5) + mid * 3.0);
+    v += sin((uv.x * freqScale + time * 0.6) + bass * 5.0);
+    v += sin((uv.y * freqScale - time * 0.5) + mid * 4.0);
     v += sin((uv.x + uv.y) * freqScale + time * 0.3);
-    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.0);
-    float t = v * 0.125 + 0.5;
+    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.5);
+    // Additional high-frequency ripple layer
+    v += 0.4 * sin((uv.x * freqScale * 2.5 + uv.y * freqScale * 1.7) + time * 1.1 + energy * 2.0);
+    float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
-    vec3 prevCol = texture(prevTex, uv).rgb * feedback;
-    fragColor = vec4(max(col * (0.6 + 0.4 * energy), prevCol), 1.0);
+    vec3 prevCol = texture(prevTex, uv).rgb * (feedback * 0.9);
+    fragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
 }
 )GLSL";
 
 inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    float freqScale = mix(2.0, 8.0, density);
+    float freqScale = mix(2.0, 10.0, density);
     float v = 0.0;
-    v += sin((uv.x * freqScale + time * 0.6) + bass * 4.0);
-    v += sin((uv.y * freqScale - time * 0.5) + mid * 3.0);
+    v += sin((uv.x * freqScale + time * 0.6) + bass * 5.0);
+    v += sin((uv.y * freqScale - time * 0.5) + mid * 4.0);
     v += sin((uv.x + uv.y) * freqScale + time * 0.3);
-    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.0);
-    float t = v * 0.125 + 0.5;
+    v += sin(length(uv - vec2(0.5)) * freqScale * 1.6 - time * 0.8 + treble * 3.5);
+    // Additional high-frequency ripple layer
+    v += 0.4 * sin((uv.x * freqScale * 2.5 + uv.y * freqScale * 1.7) + time * 1.1 + energy * 2.0);
+    float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
-    vec3 prevCol = texture2D(prevTex, uv).rgb * feedback;
-    gl_FragColor = vec4(max(col * (0.6 + 0.4 * energy), prevCol), 1.0);
+    vec3 prevCol = texture2D(prevTex, uv).rgb * (feedback * 0.9);
+    gl_FragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
 }
 )GLSL";
 
