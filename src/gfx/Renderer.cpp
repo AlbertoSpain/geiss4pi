@@ -300,15 +300,6 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
 #endif
     }
 
-    // --- Beat flash: additive fullscreen white quad. ---
-    if (params.flash > 0.001f) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glUseProgram(solidProgram_);
-        glUniform3f(glGetUniformLocation(solidProgram_, "color"), params.flash, params.flash, params.flash);
-        drawFullscreenQuad();
-    }
-
     glDisable(GL_BLEND);
     currentIndex_ = writeIndex;
 
@@ -320,6 +311,25 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
     glUniform1i(glGetUniformLocation(presentProgram_, "tex"), 0);
     drawFullscreenQuad();
+
+    // --- Beat flash: additive fullscreen white quad, drawn straight to the
+    // display *after* the present blit, deliberately outside the feedback
+    // FBO. Drawing it into the feedback texture (as before) meant every
+    // flash got permanently baked into the persistent trail buffer and kept
+    // being re-added on every subsequent beat, decaying only via each
+    // preset's `feedback` factor -- on real, steady-beat music (much more
+    // frequent/regular beats than our synthetic test tone) that accumulated
+    // faster than it decayed and clipped large parts of the screen to solid
+    // white. Rendering it post-present makes it a genuine one-frame pulse
+    // with no effect on future frames' feedback trail.
+    if (params.flash > 0.001f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(solidProgram_);
+        glUniform3f(glGetUniformLocation(solidProgram_, "color"), params.flash, params.flash, params.flash);
+        drawFullscreenQuad();
+        glDisable(GL_BLEND);
+    }
 }
 
 void Renderer::shutdown() {
