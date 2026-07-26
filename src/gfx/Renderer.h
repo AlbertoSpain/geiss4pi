@@ -29,6 +29,14 @@ public:
                       const std::array<float, 32>& spectrumBins, float time);
     void shutdown();
 
+    // Test-only accessors (docs/workplan.md#A2 self-test): the feedback FBO
+    // that currently holds the latest rendered frame, and the internal
+    // resolution it was allocated at, so a test harness can glReadPixels it
+    // without depending on the display/present path at all.
+    unsigned currentFboForTests() const { return fbos_[currentIndex_]; }
+    int internalWidthForTests() const { return internalW_; }
+    int internalHeightForTests() const { return internalH_; }
+
 private:
     unsigned compileShader(unsigned type, const char* src);
     unsigned linkProgram(const char* vertSrc, const char* fragSrc,

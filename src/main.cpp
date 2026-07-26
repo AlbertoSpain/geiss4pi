@@ -8,6 +8,7 @@
 #include "gfx/GlHeaders.h"
 #include "gfx/Renderer.h"
 #include "gfx/SdlGlContext.h"
+#include <SDL.h>
 #include "scene/Preset.h"
 #include "scene/SceneState.h"
 #include "director/LlmDirector.h"
@@ -65,6 +66,75 @@ std::vector<Preset> loadPresets() {
     return presets;
 }
 
+// Regression guard for the feedback-trail quantization freeze fixed in
+// docs/workplan.md#A2: pure `prevColor * feedback` into an 8-bit FBO never
+// reaches exact black (round(v*fb)==v for small v), so trails used to decay
+// into a permanent dim wash instead of fading out. Seeds the feedback loop
+// with a bright waveform, runs enough frames for it to fully decay, then
+// reads the FBO back and asserts every channel is exactly 0.
+int runDecaySelfTest(Renderer& renderer) {
+    RenderParams params;
+    params.effect = static_cast<int>(EffectType::WarpFeedback);
+    params.mirror = 0;
+    params.density = 0.5f;
+    params.zoom = 1.f;
+    params.rotate = 0.f;
+    params.swirl = 0.f;
+    params.wobble = 0.f;
+    params.wobbleSpeed = 0.f;
+    params.feedback = 0.99f; // worst case: slowest decay any preset uses
+    params.waveformAmplitude = 0.9f;
+    params.waveformThickness = 3.f;
+    params.waveformBrightness = 1.f;
+    params.paletteIndex = 0;
+    params.paletteCyclePhase = 0.f;
+    params.flash = 0.f;
+    params.bass = params.mid = params.treble = params.energy = params.beatImpulse = 0.f;
+
+    std::array<float, 32> spectrumBins{};
+    spectrumBins.fill(0.f);
+
+    // Seed frame: a loud waveform (line mode) additively draws bright color
+    // into the feedback buffer -- this is what needs to fully decay away.
+    std::vector<float> loudWave(512);
+    for (size_t i = 0; i < loudWave.size(); ++i) {
+        loudWave[i] = (i % 2 == 0) ? 0.9f : -0.9f;
+    }
+    params.waveformMode = 0; // line
+    renderer.renderFrame(params, loudWave, spectrumBins, 0.f);
+
+    // Decay frames: waveform seeding disabled (mode 3 == "none"), just let
+    // the warp_feedback effect's decayColor() run frame after frame.
+    params.waveformMode = 3;
+    std::vector<float> noWave;
+    constexpr int kDecayFrames = 600;
+    for (int frame = 0; frame < kDecayFrames; ++frame) {
+        SDL_Event ev;
+        SDL_PollEvent(&ev); // keep the OS from flagging the window unresponsive
+        renderer.renderFrame(params, noWave, spectrumBins, static_cast<float>(frame + 1) / 60.f);
+    }
+
+    int w = renderer.internalWidthForTests();
+    int h = renderer.internalHeightForTests();
+    std::vector<uint8_t> pixels(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, renderer.currentFboForTests());
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    int maxResidual = 0;
+    for (size_t i = 0; i + 2 < pixels.size(); i += 4) {
+        maxResidual = std::max({maxResidual, static_cast<int>(pixels[i]), static_cast<int>(pixels[i + 1]),
+                                 static_cast<int>(pixels[i + 2])});
+    }
+
+    if (maxResidual == 0) {
+        std::printf("selftest decay: PASS\n");
+        return 0;
+    }
+    std::printf("selftest decay: FAIL (max residual = %d)\n", maxResidual);
+    return 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -84,6 +154,15 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--audio") == 0 && i + 1 < argc) {
             audioMode = argv[++i];
+        }
+    }
+
+    // Regression self-tests (docs/workplan.md#A2), run headless and exit --
+    // never enter the interactive loop when this is set.
+    std::string selfTestMode;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--selftest") == 0 && i + 1 < argc) {
+            selfTestMode = argv[++i];
         }
     }
 
@@ -143,6 +222,14 @@ int main(int argc, char** argv) {
         return 1;
     }
     renderer.resize(glContext.width(), glContext.height());
+
+    if (!selfTestMode.empty()) {
+        if (selfTestMode == "decay") {
+            return runDecaySelfTest(renderer);
+        }
+        std::fprintf(stderr, "Unknown --selftest '%s' (use: decay)\n", selfTestMode.c_str());
+        return 1;
+    }
 
     TextRenderer textRenderer;
     textRenderer.init();
