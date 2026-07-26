@@ -8,7 +8,7 @@
   "feedback": 0.97,
   "waveform": { "mode": "line", "amplitude": 0.35, "thickness": 2.0, "brightness": 1.0 },
   "palette": { "name": "fire", "cycle_speed": 0.05 },
-  "beat": { "flash": 0.25, "zoom_kick": 0.012, "rotate_kick": 0.0, "decay": 6.0 },
+  "beat": { "flash": 0.06, "zoom_kick": 0.012, "rotate_kick": 0.0, "decay": 6.0 },
   "audio_mod": { "bass_to_zoom": 0.5, "treble_to_brightness": 0.3 },
   "transition_s": 2.0
 }

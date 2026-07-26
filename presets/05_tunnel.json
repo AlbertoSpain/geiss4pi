@@ -8,7 +8,7 @@
   "feedback": 0.95,
   "waveform": { "mode": "circle", "amplitude": 0.3, "thickness": 2.0, "brightness": 1.0 },
   "palette": { "name": "ocean", "cycle_speed": 0.03 },
-  "beat": { "flash": 0.2, "zoom_kick": -0.02, "rotate_kick": 0.02, "decay": 5.0 },
+  "beat": { "flash": 0.05, "zoom_kick": -0.02, "rotate_kick": 0.02, "decay": 5.0 },
   "audio_mod": { "bass_to_zoom": 0.3, "treble_to_brightness": 0.2 },
   "transition_s": 2.5
 }
