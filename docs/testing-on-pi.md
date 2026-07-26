@@ -154,10 +154,23 @@ starts automatically on boot, no login required.
 
 ## 10. Performance check
 
-Press `Tab` to show the HUD and watch it for a bit with music playing. There's no FPS
-counter wired into the HUD text yet (see docs/roadmap.md) — if visuals look choppy or
-stutter, that's useful feedback: it likely means the Pi 3B+'s VideoCore IV is missing
-the internal-resolution/perf fallback that's documented but not implemented yet.
+Press `Tab` to show the HUD — it now includes an `fps: NN (M.M ms)` reading (an
+exponential moving average of frame time), updated a few times a second. You don't
+need the HUD or a terminal attached to the display, though: every 5 seconds the
+process also prints a line to stdout (visible over the SSH session you're already
+using to run it):
+
+```
+[perf] avg=16.7ms (60 fps) worst=17.9ms
+```
+
+`avg` is the same EMA as the HUD; `worst` is the single slowest frame seen in that
+5-second window (then reset), which is what actually shows up as a stutter even when
+the average looks fine. Watch this for a bit with music playing, across a few
+presets (`1`-`9`) and effect types (`E`) — if `avg` fps is well under 60 or `worst`
+spikes far above `avg`, that's the Pi 3B+'s VideoCore IV struggling with that
+effect/preset; note which one in your report (see docs/pi-perf-notes.md once it
+exists, or just mention it when reporting back).
 
 ## Troubleshooting
 

@@ -291,6 +291,13 @@ int main(int argc, char** argv) {
     bool running = true;
     bool setupWasActive = overlay.isSetupActive();
 
+    // Frame-time instrumentation (docs/workplan.md#A1): an EMA for the HUD's
+    // instantaneous fps reading, plus a worst-case tracker printed every 5s to
+    // stdout so it's visible over SSH on a headless Pi with no HUD attached.
+    float frameMsEma = 16.7f;
+    float worstMs = 0.f;
+    float perfTimer = 0.f;
+
     while (running) {
         running = control.pollEvents();
 
@@ -320,6 +327,16 @@ int main(int argc, char** argv) {
             setupWasActive = false;
         }
 
+        float dtMs = dt * 1000.f;
+        frameMsEma = frameMsEma * 0.95f + dtMs * 0.05f;
+        worstMs = std::max(worstMs, dtMs);
+        perfTimer += dt;
+        if (perfTimer >= 5.f) {
+            perfTimer = 0.f;
+            std::printf("[perf] avg=%.1fms (%.0f fps) worst=%.1fms\n", frameMsEma, 1000.f / frameMsEma, worstMs);
+            worstMs = 0.f;
+        }
+
         MusicalState music = analyzer.state();
         director.update(dt, music);
         scene.update(dt, music);
@@ -340,8 +357,10 @@ int main(int argc, char** argv) {
                 char buf1[128], buf2[128];
                 std::snprintf(buf1, sizeof(buf1), "geiss4pi | preset: %s | effect: %s",
                               scene.activePresetName().c_str(), effectTypeName(static_cast<EffectType>(rp.effect)));
-                std::snprintf(buf2, sizeof(buf2), "bpm: %5.1f  energy: %.2f  density: %.2f  auto: %s", music.bpm,
-                              music.energy, rp.density, director.enabled() ? "on" : "off");
+                std::snprintf(buf2, sizeof(buf2),
+                              "bpm: %5.1f  energy: %.2f  density: %.2f  auto: %s  fps: %.0f (%.1f ms)", music.bpm,
+                              music.energy, rp.density, director.enabled() ? "on" : "off", 1000.f / frameMsEma,
+                              frameMsEma);
                 hudLine1 = buf1;
                 hudLine2 = buf2;
                 std::printf("\r[HUD] %s | %s   ", hudLine1.c_str(), hudLine2.c_str());
