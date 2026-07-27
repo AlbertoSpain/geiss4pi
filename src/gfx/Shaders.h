@@ -507,4 +507,62 @@ void main() {
 }
 )GLSL";
 
+// ---------------------------------------------------------------------------
+// Rounded rect via a signed-distance function, drawn on the shared quad
+// layout (uv 0..1 across the rect). `soft` is the edge falloff in pixels:
+// ~1.5 gives an antialiased panel edge, large values (20-30) turn the same
+// shape into a soft drop shadow. radius = h/2 with w == h yields a circle;
+// with w > h, a pill. One shader covers every card/pill/dot/shadow the
+// overlay UI needs (docs/architecture.md#ui). GLES2 note: `half` is a
+// reserved word in GLSL ES 100, hence `inner`.
+// ---------------------------------------------------------------------------
+inline const char* kRoundedRectBody = R"GLSL(
+void main() {
+    vec2 p = (vUv - vec2(0.5)) * rectSize;
+    vec2 inner = max(rectSize * 0.5 - vec2(radius + soft), vec2(0.0));
+    vec2 d2 = abs(p) - inner;
+    float d = length(max(d2, vec2(0.0))) + min(max(d2.x, d2.y), 0.0) - radius;
+    float alpha = 1.0 - smoothstep(0.0, max(soft, 1.0), d);
+    OUT_COLOR = vec4(color.rgb, color.a * alpha);
+}
+)GLSL";
+
+inline const std::string kRoundedRectFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform vec4 color;
+uniform vec2 rectSize;
+uniform float radius;
+uniform float soft;
+in vec2 vUv;
+out vec4 fragColor;
+#define OUT_COLOR fragColor
+)GLSL" + kRoundedRectBody;
+
+inline const std::string kRoundedRectFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform vec4 color;
+uniform vec2 rectSize;
+uniform float radius;
+uniform float soft;
+varying vec2 vUv;
+#define OUT_COLOR gl_FragColor
+)GLSL" + kRoundedRectBody;
+
+// ---------------------------------------------------------------------------
+// Vertical two-stop gradient (uv.y = 0 at the top of the rect, matching the
+// quad layout used by TextRenderer). Backdrop for the setup wizard.
+// ---------------------------------------------------------------------------
+inline const std::string kVGradientFragCore = std::string(kPreambleCore) + R"GLSL(
+uniform vec4 topColor;
+uniform vec4 bottomColor;
+in vec2 vUv;
+out vec4 fragColor;
+void main() { fragColor = mix(topColor, bottomColor, vUv.y); }
+)GLSL";
+
+inline const std::string kVGradientFragES = std::string(kPreambleFragES) + R"GLSL(
+uniform vec4 topColor;
+uniform vec4 bottomColor;
+varying vec2 vUv;
+void main() { gl_FragColor = mix(topColor, bottomColor, vUv.y); }
+)GLSL";
+
 } // namespace geiss4pi::shaders

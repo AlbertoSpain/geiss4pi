@@ -166,6 +166,16 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Dev utility: dump the default framebuffer to a BMP after ~1.5s and
+    // exit. Lets UI/visual changes be verified without display capture
+    // permissions (useful over SSH on the Pi too).
+    std::string screenshotPath;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
+            screenshotPath = argv[++i];
+        }
+    }
+
     // Audio output routing (docs/vision.md, docs/image-build.md): HDMI and/or
     // jack, independently configurable. Persisted in config (default "both");
     // a no-op on desktop dev platforms (system default device is used as-is).
@@ -232,7 +242,10 @@ int main(int argc, char** argv) {
     }
 
     TextRenderer textRenderer;
-    textRenderer.init();
+    // Base UI font size tracks the display: /36 gives the original 20pt at
+    // 720p and ~30pt at 1080p, so the overlay UI doesn't shrink on the Pi's
+    // TV output.
+    textRenderer.init(std::max(14, glContext.height() / 36));
 
     RingBuffer ring(1 << 16);
     std::unique_ptr<AudioSource> audio;
@@ -385,6 +398,31 @@ int main(int argc, char** argv) {
     float worstMs = 0.f;
     float perfTimer = 0.f;
 
+    // --screenshot support: reads the back buffer right before the swap of
+    // frame 90 (~1.5s in, past any startup transients). Returns true once the
+    // file has been written so the caller can exit the loop.
+    int screenshotFrame = 0;
+    auto maybeScreenshot = [&]() -> bool {
+        if (screenshotPath.empty()) return false;
+        if (++screenshotFrame < 90) return false;
+        int w = glContext.width(), h = glContext.height();
+        std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        std::vector<uint8_t> flipped(pixels.size()); // GL rows are bottom-up
+        for (int row = 0; row < h; ++row) {
+            std::memcpy(&flipped[static_cast<size_t>(row) * w * 4],
+                        &pixels[static_cast<size_t>(h - 1 - row) * w * 4], static_cast<size_t>(w) * 4);
+        }
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormatFrom(flipped.data(), w, h, 32, w * 4,
+                                                               SDL_PIXELFORMAT_RGBA32);
+        if (surf) {
+            SDL_SaveBMP(surf, screenshotPath.c_str());
+            SDL_FreeSurface(surf);
+            std::printf("Screenshot written: %s\n", screenshotPath.c_str());
+        }
+        return true;
+    };
+
     while (running) {
         running = control.pollEvents();
 
@@ -402,7 +440,9 @@ int main(int argc, char** argv) {
             glClear(GL_COLOR_BUFFER_BIT);
             glViewport(0, 0, glContext.width(), glContext.height());
             overlay.renderSetup(textRenderer, glContext.width(), glContext.height());
+            bool shot = maybeScreenshot();
             glContext.swap();
+            if (shot) break;
 
             setupWasActive = true;
             continue;
@@ -453,13 +493,18 @@ int main(int argc, char** argv) {
                 std::printf("\r[HUD] %s | %s   ", hudLine1.c_str(), hudLine2.c_str());
                 std::fflush(stdout);
             }
+            int hudLh = textRenderer.lineHeight();
+            if (hudLh <= 0) hudLh = 28;
             textRenderer.draw(hudLine1, 16, 12, 1.f, 1.f, 1.f, glContext.width(), glContext.height());
-            textRenderer.draw(hudLine2, 16, 40, 0.85f, 0.85f, 0.85f, glContext.width(), glContext.height());
+            textRenderer.draw(hudLine2, 16, 12.f + static_cast<float>(hudLh) + 4.f, 0.85f, 0.85f, 0.85f,
+                              glContext.width(), glContext.height());
         }
 
         overlay.renderMenu(textRenderer, glContext.width(), glContext.height());
 
+        bool shot = maybeScreenshot();
         glContext.swap();
+        if (shot) break;
     }
 
     std::printf("\n");
