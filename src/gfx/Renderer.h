@@ -45,6 +45,11 @@ private:
     void drawFullscreenQuad();
     void setEffectUniforms(unsigned program, const RenderParams& params, float time);
 
+    // Overlay layer (docs/workplan.md#A5): beat-triggered radial bursts and
+    // orbiting chasers, drawn as additive GL_POINTS into the feedback FBO
+    // right after the waveform seed pass so the warp smears them into trails.
+    void drawOverlays(const RenderParams& params, float time);
+
     bool useGLES_ = false;
     int internalW_ = 0, internalH_ = 0;
     int displayW_ = 0, displayH_ = 0;
@@ -70,6 +75,20 @@ private:
     size_t waveCapacity_ = 0;
 
     unsigned spectrumTex_ = 0;
+
+    // Burst overlay particle pool (CPU-side; only live particles are kept).
+    // Overlay timing derives from the render clock: lastOverlayTime_ yields
+    // per-frame dt (< 0 until the first overlay frame), lastBurstSpawn_
+    // rate-limits spawns to one burst per 0.15 s.
+    struct BurstParticle {
+        float x, y;
+        float vx, vy;
+        float age;
+        float hue;
+    };
+    std::vector<BurstParticle> burstPool_;
+    float lastOverlayTime_ = -1.f;
+    float lastBurstSpawn_ = -1e9f;
 
     // One fragment program per EffectType, sharing the fullscreen-quad vertex shader.
     unsigned effectPrograms_[static_cast<int>(EffectType::Count)] = {0, 0, 0, 0, 0};

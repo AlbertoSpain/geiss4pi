@@ -5,7 +5,7 @@ A preset is a JSON file describing a complete visual scene. Presets live in `pre
 and switching between presets interpolates every numeric parameter over a configurable
 transition time.
 
-## Schema (v2)
+## Schema (v3)
 
 ```jsonc
 {
@@ -59,6 +59,19 @@ transition time.
     "treble_to_brightness": 0.3     // treble modulates seed brightness (0..1)
   },
 
+  "overlays": {                     // v3: composited overlay effects (see #overlays below)
+    "burst":   {
+      "enabled": false,             // radial dot burst on every strong beat
+      "count": 32,                  // particles per burst
+      "speed": 0.55                 // outward speed, clip-units/s
+    },
+    "chasers": {
+      "enabled": false,             // ring of dots orbiting the screen center
+      "count": 8,                   // dots in the ring
+      "radius": 0.30                // orbit radius, fraction of half-height
+    }
+  },
+
   "transition_s": 2.0               // default interpolation time when switching TO this preset
 }
 ```
@@ -89,6 +102,22 @@ values shown for `Nebula` above, except modulations which default to 0).
 - **beat.\*** parameters are *impulses*: applied on beat detection, decayed exponentially
   by `decay`. This is what makes visuals "hit" with the music.
 - **audio_mod.\*** are continuous modulations from the smoothed `MusicalState` features.
+
+## Overlays
+
+Overlays (schema v3) are small composited effects drawn additively into the feedback
+FBO right after the waveform seed pass — the warp then smears them into trails for
+free, which is what makes the original Geiss read as "rich" at negligible cost.
+
+- **burst**: on every strong beat (rate-limited to one per 0.15 s), `count` dots
+  explode radially from the screen center at `speed` (scaled up to 1.4x by beat
+  strength), evenly spaced with a random per-burst rotation, colored along the active
+  palette. Particles live 1.2 s; their trails fade via the preset's `feedback`.
+- **chasers**: `count` dots orbit the center at `radius` (breathing up to +35% with
+  the mids), completing half a revolution per beat at the detected BPM.
+
+During preset transitions, `speed`/`radius` interpolate; `enabled`/`count` switch to
+the target preset's values immediately.
 
 ## Live overrides
 

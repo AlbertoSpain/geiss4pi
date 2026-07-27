@@ -170,9 +170,12 @@ int main(int argc, char** argv) {
     // exit. Lets UI/visual changes be verified without display capture
     // permissions (useful over SSH on the Pi too).
     std::string screenshotPath;
+    int startPreset = -1; // 1-based; -1 = default (first preset)
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshotPath = argv[++i];
+        } else if (std::strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
+            startPreset = std::atoi(argv[++i]);
         }
     }
 
@@ -287,6 +290,9 @@ int main(int argc, char** argv) {
     std::printf("Loaded %zu preset(s)\n", presets.size());
 
     SceneState scene(presets);
+    if (startPreset >= 1) {
+        scene.selectPreset(startPreset - 1);
+    }
     Director director(scene);
     director.setEnabled(config.directorEnabled);
 

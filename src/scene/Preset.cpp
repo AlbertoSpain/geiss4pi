@@ -69,6 +69,22 @@ Preset Preset::loadFromFile(const std::string& path) {
         p.audioMod.trebleToBrightness = getOr(am, "treble_to_brightness", p.audioMod.trebleToBrightness);
     }
 
+    if (j.contains("overlays")) {
+        const auto& ov = j.at("overlays");
+        if (ov.contains("burst")) {
+            const auto& b = ov.at("burst");
+            p.overlays.burst.enabled = getOr(b, "enabled", p.overlays.burst.enabled);
+            p.overlays.burst.count = getOr(b, "count", p.overlays.burst.count);
+            p.overlays.burst.speed = getOr(b, "speed", p.overlays.burst.speed);
+        }
+        if (ov.contains("chasers")) {
+            const auto& c = ov.at("chasers");
+            p.overlays.chasers.enabled = getOr(c, "enabled", p.overlays.chasers.enabled);
+            p.overlays.chasers.count = getOr(c, "count", p.overlays.chasers.count);
+            p.overlays.chasers.radius = getOr(c, "radius", p.overlays.chasers.radius);
+        }
+    }
+
     p.transitionS = getOr(j, "transition_s", p.transitionS);
 
     return p;

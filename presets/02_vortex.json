@@ -10,5 +10,8 @@
   "palette": { "name": "rainbow", "cycle_speed": 0.15 },
   "beat": { "flash": 0.07, "zoom_kick": 0.015, "rotate_kick": 0.03, "decay": 6.0 },
   "audio_mod": { "bass_to_zoom": 0.5, "treble_to_brightness": 0.3 },
+  "overlays": {
+    "chasers": { "enabled": true, "count": 8, "radius": 0.30 }
+  },
   "transition_s": 2.0
 }

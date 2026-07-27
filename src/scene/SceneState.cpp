@@ -160,11 +160,22 @@ void SceneState::update(float dt, const MusicalState& music) {
                                                          : lerp(from.density, to.density, t);
     params_.density = std::clamp(baseDensity + densityOffset_, 0.f, 1.f);
 
+    // Overlays: scalars lerp like everything else; enabled/count switch to
+    // the target preset's value as soon as the transition starts (booleans
+    // and counts don't interpolate meaningfully).
+    params_.burstEnabled = to.overlays.burst.enabled;
+    params_.burstCount = to.overlays.burst.count;
+    params_.burstSpeed = lerp(from.overlays.burst.speed, to.overlays.burst.speed, t);
+    params_.chasersEnabled = to.overlays.chasers.enabled;
+    params_.chaserCount = to.overlays.chasers.count;
+    params_.chaserRadius = lerp(from.overlays.chasers.radius, to.overlays.chasers.radius, t);
+
     params_.bass = music.bass;
     params_.mid = music.mid;
     params_.treble = music.treble;
     params_.energy = music.energy;
     params_.beatImpulse = beatImpulse_;
+    params_.bpm = music.bpm;
 
     flashThisFrame_ = 0.f;
 }

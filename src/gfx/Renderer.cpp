@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <vector>
 
 namespace geiss4pi {
 
@@ -361,6 +363,13 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
 #endif
     }
 
+    // --- Overlay pass: bursts/chasers into the same feedback FBO, so the
+    // warp smears them into trails on subsequent frames. Also runs while
+    // disabled if burst particles from a previous preset are still alive.
+    if (params.burstEnabled || params.chasersEnabled || !burstPool_.empty()) {
+        drawOverlays(params, time);
+    }
+
     glDisable(GL_BLEND);
     currentIndex_ = writeIndex;
 
@@ -395,6 +404,101 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         drawFullscreenQuad();
         glDisable(GL_BLEND);
     }
+}
+
+void Renderer::drawOverlays(const RenderParams& params, float time) {
+    constexpr size_t kBurstPoolCap = 256;
+    constexpr float kBurstLife = 1.2f;
+    constexpr float kSpawnThreshold = 0.6f;  // beatImpulse gate
+    constexpr float kSpawnMinInterval = 0.15f;
+    constexpr float kTau = 6.28318530718f;
+
+    // dt from the render clock (clamped so a stall doesn't teleport particles).
+    float dt = lastOverlayTime_ >= 0.f ? std::clamp(time - lastOverlayTime_, 0.f, 0.1f) : 0.f;
+    lastOverlayTime_ = time;
+
+    // Clip space spans 2 units over internalW_ x internalH_ pixels: scale all
+    // x coordinates by aspect so circles stay circular in pixels.
+    float aspect = static_cast<float>(internalH_) / static_cast<float>(internalW_);
+
+    // Advance and cull the pool (runs even when bursts are disabled, so
+    // leftovers from a previous preset fly out and die naturally).
+    for (auto& bp : burstPool_) {
+        bp.x += bp.vx * dt;
+        bp.y += bp.vy * dt;
+        bp.age += dt;
+    }
+    burstPool_.erase(std::remove_if(burstPool_.begin(), burstPool_.end(),
+                                    [](const BurstParticle& bp) { return bp.age > kBurstLife; }),
+                     burstPool_.end());
+
+    // Spawn a radial burst on strong beats, rate-limited.
+    if (params.burstEnabled && params.beatImpulse > kSpawnThreshold &&
+        time - lastBurstSpawn_ >= kSpawnMinInterval) {
+        lastBurstSpawn_ = time;
+        int count = std::clamp(params.burstCount, 1, static_cast<int>(kBurstPoolCap));
+        float speed = params.burstSpeed * (0.6f + 0.8f * params.beatImpulse);
+        float spin = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX) * kTau;
+        for (int i = 0; i < count && burstPool_.size() < kBurstPoolCap; ++i) {
+            float ang = spin + kTau * static_cast<float>(i) / static_cast<float>(count);
+            BurstParticle bp;
+            bp.x = 0.f;
+            bp.y = 0.f;
+            bp.vx = std::cos(ang) * speed * aspect;
+            bp.vy = std::sin(ang) * speed;
+            bp.age = 0.f;
+            bp.hue = std::fmod(time * 0.1f, 1.f) + static_cast<float>(i) * 0.02f;
+            burstPool_.push_back(bp);
+        }
+    }
+
+    // Build one (x, y, t) point list for both overlays; t picks the palette
+    // color in the shared waveform program.
+    std::vector<float> pts;
+    pts.reserve((burstPool_.size() + 64) * 3);
+    for (const auto& bp : burstPool_) {
+        pts.push_back(bp.x);
+        pts.push_back(bp.y);
+        pts.push_back(bp.hue);
+    }
+    if (params.chasersEnabled) {
+        int n = std::clamp(params.chaserCount, 1, 64);
+        float radius = params.chaserRadius * (1.f + 0.35f * params.mid);
+        // Half a revolution per beat; fall back to 120 BPM until the
+        // analyzer's estimate settles, so the ring never sits still.
+        float bpm = params.bpm > 1.f ? params.bpm : 120.f;
+        float base = time * (bpm / 60.f) * 0.5f * kTau;
+        for (int i = 0; i < n; ++i) {
+            float ang = base + kTau * static_cast<float>(i) / static_cast<float>(n);
+            pts.push_back(std::cos(ang) * radius * aspect);
+            pts.push_back(std::sin(ang) * radius);
+            pts.push_back(static_cast<float>(i) / static_cast<float>(n));
+        }
+    }
+    if (pts.empty()) return;
+
+    // No fade-out needed: the warp feedback decays the trails on its own.
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUseProgram(waveformProgram_);
+    glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
+    glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
+    glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), 1.f);
+    glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"),
+                std::max(2.f, static_cast<float>(internalH_) / 180.f));
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(waveVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    size_t maxVerts = waveCapacity_;
+    size_t drawCount = std::min(pts.size() / 3, maxVerts);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(drawCount * 3 * sizeof(float)), pts.data());
+    glDrawArrays(GL_POINTS, 0, static_cast<int>(drawCount));
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
 }
 
 void Renderer::shutdown() {

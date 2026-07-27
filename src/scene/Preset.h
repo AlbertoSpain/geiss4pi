@@ -6,7 +6,7 @@
 
 namespace geiss4pi {
 
-// Preset JSON schema v2 -- see docs/presets.md for full semantics.
+// Preset JSON schema v3 -- see docs/presets.md for full semantics.
 struct Preset {
     std::string name = "Untitled";
 
@@ -54,6 +54,21 @@ struct Preset {
         float bassToZoom = 0.0f;
         float trebleToBrightness = 0.0f;
     } audioMod;
+
+    // Composited overlay effects (schema v3, docs/presets.md#overlays), drawn
+    // additively into the feedback FBO so the warp smears them into trails.
+    struct Overlays {
+        struct Burst {
+            bool enabled = false;
+            int count = 32;      // particles per beat-triggered burst
+            float speed = 0.55f; // outward speed, clip-units/s
+        } burst;
+        struct Chasers {
+            bool enabled = false;
+            int count = 8;        // dots orbiting the center
+            float radius = 0.30f; // orbit radius, clip-units (y axis)
+        } chasers;
+    } overlays;
 
     float transitionS = 2.0f;
 

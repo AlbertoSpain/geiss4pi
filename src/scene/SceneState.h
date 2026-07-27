@@ -28,6 +28,17 @@ struct RenderParams {
     float paletteCyclePhase = 0.f;
     float flash = 0.f; // additive white flash for this frame only, 0..1
 
+    // Overlay layer (Geiss-style composited effects, preset schema v3):
+    // beat-triggered radial bursts and orbiting chaser dots, drawn additively
+    // into the feedback FBO so the warp smears them into trails
+    // (docs/presets.md#overlays).
+    bool burstEnabled = false;
+    int burstCount = 32;
+    float burstSpeed = 0.55f;
+    bool chasersEnabled = false;
+    int chaserCount = 8;
+    float chaserRadius = 0.30f;
+
     // Raw musical features, forwarded so effect shaders can react directly
     // (docs/architecture.md#gfx).
     float bass = 0.f;
@@ -35,6 +46,7 @@ struct RenderParams {
     float treble = 0.f;
     float energy = 0.f;
     float beatImpulse = 0.f;
+    float bpm = 0.f; // drives chaser orbit speed
 };
 
 // The live scene: active/target preset with interpolated transitions, plus the
