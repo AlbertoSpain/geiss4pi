@@ -444,12 +444,19 @@ int main(int argc, char** argv) {
     float perfTimer = 0.f;
 
     // --screenshot support: reads the back buffer right before the swap of
-    // frame 90 (~1.5s in, past any startup transients). Returns true once the
-    // file has been written so the caller can exit the loop.
+    // frame 90 by default (~1.5s in, past any startup transients) or
+    // --screenshot-frame <n>. Returns true once the file has been written so
+    // the caller can exit the loop.
+    int screenshotAtFrame = 90;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--screenshot-frame") == 0 && i + 1 < argc) {
+            screenshotAtFrame = std::max(1, std::atoi(argv[++i]));
+        }
+    }
     int screenshotFrame = 0;
     auto maybeScreenshot = [&]() -> bool {
         if (screenshotPath.empty()) return false;
-        if (++screenshotFrame < 90) return false;
+        if (++screenshotFrame < screenshotAtFrame) return false;
         int w = glContext.width(), h = glContext.height();
         std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());

@@ -255,14 +255,23 @@ varying vec2 vUv;
 inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec2 c = uv - vec2(0.5);
+    // Slowly wandering warp center (Lissajous, incommensurate frequencies):
+    // with no stationary fixed point, trails can't accumulate into a knot.
+    // The original Geiss's varied/drifting field centers behaved like this.
+    vec2 center = vec2(0.5) + vec2(sin(time * 0.13), cos(time * 0.17)) * 0.06;
+    vec2 c = uv - center;
     float r = length(c);
     float ang = atan(c.y, c.x);
-    ang += rotate + swirl * r;
-    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0);
-    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
+    // Damp all angular motion near the center: an exact per-pixel polar warp
+    // otherwise winds content infinitely around its fixed point (the "black
+    // hole" artifact -- Geiss's coarse interpolated warp grid had no such
+    // singularity). Outer spirals are unaffected.
+    float spin = smoothstep(0.0, 0.15, r);
+    ang += (rotate + swirl * r) * spin;
+    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0) * spin;
+    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0) * spin;
     float rr = r * zoom;
-    vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    vec2 warped = vec2(cos(ang), sin(ang)) * rr + center;
     // Enhanced multi-layer turbulence for richer organic motion
     vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
     vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
@@ -277,14 +286,23 @@ void main() {
 inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec2 c = uv - vec2(0.5);
+    // Slowly wandering warp center (Lissajous, incommensurate frequencies):
+    // with no stationary fixed point, trails can't accumulate into a knot.
+    // The original Geiss's varied/drifting field centers behaved like this.
+    vec2 center = vec2(0.5) + vec2(sin(time * 0.13), cos(time * 0.17)) * 0.06;
+    vec2 c = uv - center;
     float r = length(c);
     float ang = atan(c.y, c.x);
-    ang += rotate + swirl * r;
-    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0);
-    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0);
+    // Damp all angular motion near the center: an exact per-pixel polar warp
+    // otherwise winds content infinitely around its fixed point (the "black
+    // hole" artifact -- Geiss's coarse interpolated warp grid had no such
+    // singularity). Outer spirals are unaffected.
+    float spin = smoothstep(0.0, 0.15, r);
+    ang += (rotate + swirl * r) * spin;
+    ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0) * spin;
+    ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0) * spin;
     float rr = r * zoom;
-    vec2 warped = vec2(cos(ang), sin(ang)) * rr + vec2(0.5);
+    vec2 warped = vec2(cos(ang), sin(ang)) * rr + center;
     // Enhanced multi-layer turbulence for richer organic motion
     vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
     vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
