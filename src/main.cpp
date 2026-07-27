@@ -201,30 +201,44 @@ int main(int argc, char** argv) {
 #else
         "medium";  // Pi: default to balanced
 #endif
-    int internalW = 1280, internalH = 720;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
             qualityMode = argv[++i];
         }
     }
-
-    if (qualityMode == "low") {
-        internalW = 640; internalH = 360;
-    } else if (qualityMode == "medium") {
-        internalW = 854; internalH = 480;
-    } else if (qualityMode == "high") {
-        internalW = 1280; internalH = 720;
-    } else {
+    if (qualityMode != "low" && qualityMode != "medium" && qualityMode != "high") {
         std::fprintf(stderr, "Unknown --quality '%s' (use: low, medium, high)\n", qualityMode.c_str());
-        internalW = 854; internalH = 480;  // Fallback to medium
+        qualityMode = "medium";
     }
-    std::printf("Internal render resolution: %dx%d (%s)\n", internalW, internalH, qualityMode.c_str());
 
     SdlGlContext glContext;
     if (!glContext.init(1280, 720, "geiss4pi")) {
         std::fprintf(stderr, "Failed to initialize GL context\n");
         return 1;
     }
+
+    // Derive the internal resolution from the *actual* display mode so the
+    // present upscale is an exact integer factor whenever possible (under
+    // kmsdrm on the Pi, SDL goes fullscreen at the display's mode regardless
+    // of the 1280x720 requested above). Non-integer factors get bilinear
+    // upscale as before; integer factors present pixel-sharp (Renderer picks
+    // NEAREST). Dimensions are rounded down to a multiple of 4 to keep FBO
+    // rows friendly. docs/workplan.md#A3.
+    int internalW = glContext.width(), internalH = glContext.height();
+    if (qualityMode == "low") {
+        internalW = (internalW / 3) & ~3;
+        internalH = (internalH / 3) & ~3;
+    } else if (qualityMode == "medium") {
+        internalW = (internalW / 2) & ~3;
+        internalH = (internalH / 2) & ~3;
+    } else { // high: native, capped at 1080p
+        if (internalW > 1920) internalW = 1920;
+        if (internalH > 1080) internalH = 1080;
+    }
+    if (internalW < 4) internalW = 4;
+    if (internalH < 4) internalH = 4;
+    std::printf("Internal render resolution: %dx%d (%s) -> display %dx%d\n", internalW, internalH,
+                qualityMode.c_str(), glContext.width(), glContext.height());
 
     Renderer renderer;
     if (!renderer.init(internalW, internalH, glContext.usesGLES())) {

@@ -49,6 +49,14 @@ private:
     int internalW_ = 0, internalH_ = 0;
     int displayW_ = 0, displayH_ = 0;
 
+    // True when display size is an exact integer multiple of the internal
+    // size: the present pass then uses NEAREST for pixel-sharp upscaling.
+    // Recomputed in resize(); presentFilterState_ tracks the last logged
+    // value (-1 = never logged) so the filter choice is printed only when
+    // it changes.
+    bool presentNearest_ = false;
+    int presentFilterState_ = -1;
+
     // Ping-pong feedback targets: texs_[currentIndex_] always holds the latest
     // fully-rendered frame; each renderFrame() writes into the *other* one.
     unsigned fbos_[2] = {0, 0};

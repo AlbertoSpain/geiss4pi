@@ -184,6 +184,22 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
 void Renderer::resize(int displayWidth, int displayHeight) {
     displayW_ = displayWidth;
     displayH_ = displayHeight;
+    // Present with NEAREST when the upscale is an exact integer factor: at
+    // e.g. 960x540 -> 1920x1080 every internal pixel maps to a crisp 2x2
+    // block instead of a bilinear blur (docs/workplan.md#A3). Cached here
+    // (resize runs once per frame) rather than recomputed in the present
+    // pass, and logged only when it flips.
+    bool nearest = internalW_ > 0 && internalH_ > 0 && displayW_ > internalW_ &&
+                   displayW_ % internalW_ == 0 && displayH_ % internalH_ == 0;
+    if (static_cast<int>(nearest) != presentFilterState_) {
+        presentFilterState_ = static_cast<int>(nearest);
+        if (nearest) {
+            std::printf("Present filter: nearest (integer %dx scale)\n", displayW_ / internalW_);
+        } else {
+            std::printf("Present filter: linear\n");
+        }
+    }
+    presentNearest_ = nearest;
 }
 
 void Renderer::drawFullscreenQuad() {
@@ -309,8 +325,12 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glUseProgram(presentProgram_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
+    // The restore to LINEAR is mandatory: this same texture is sampled by the
+    // next frame's warp pass, which relies on bilinear filtering.
+    if (presentNearest_) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glUniform1i(glGetUniformLocation(presentProgram_, "tex"), 0);
     drawFullscreenQuad();
+    if (presentNearest_) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     // --- Beat flash: additive fullscreen white quad, drawn straight to the
     // display *after* the present blit, deliberately outside the feedback
