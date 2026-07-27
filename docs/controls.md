@@ -49,7 +49,10 @@ the same keyboard navigates:
 | `Esc` | Close menu |
 
 Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Auto Director**
-(Off / On), **Replay Setup Wizard**, **Close**. Audio *source* (synthetic / capture /
+(Off / On), **Motion Speed** (40%-130%; a global pace multiplier over every motion
+source -- warp drift, shader animation, overlays, palette cycling -- without changing
+any preset's character; defaults to 70% for the original Geiss's slower, trance-like
+feel), **Replay Setup Wizard**, **Close**. Audio *source* (synthetic / capture /
 PipeWire) is chosen at launch (`--audio`) and isn't hot-swappable yet -- see
 docs/roadmap.md.
 

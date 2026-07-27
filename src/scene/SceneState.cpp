@@ -136,11 +136,17 @@ void SceneState::update(float dt, const MusicalState& music) {
     float rotateKick = lerp(from.beat.rotateKick, to.beat.rotateKick, t) * beatImpulse_;
     float flashAmount = lerp(from.beat.flash, to.beat.flash, t) * beatImpulse_;
 
-    paletteCyclePhase_ += cycleSpeed * dt;
+    paletteCyclePhase_ += cycleSpeed * dt * pace_;
 
-    params_.zoom = zoom + zoomOffset_ + zoomKick + bassToZoom * music.bass;
-    params_.rotate = rotate + rotateOffset_ + rotateKick;
-    params_.swirl = swirl;
+    // Per-frame warp motion, normalized to the 60 fps the presets were tuned
+    // at (so a 45 fps Pi and a 120 Hz desktop drift at the same real-time
+    // rate) and scaled by the global pace. zoom is a per-frame multiplier, so
+    // its *deviation from 1* is what scales.
+    float frameScale = dt * 60.f * pace_;
+    float zoomTotal = zoom + zoomOffset_ + zoomKick + bassToZoom * music.bass;
+    params_.zoom = 1.f + (zoomTotal - 1.f) * frameScale;
+    params_.rotate = (rotate + rotateOffset_ + rotateKick) * frameScale;
+    params_.swirl = swirl * frameScale; // accumulates per frame like rotate (ang += rotate + swirl*r)
     params_.wobble = wobble;
     params_.wobbleSpeed = wobbleSpeed;
     params_.feedback = std::clamp(feedback + feedbackOffset_, 0.0f, 0.995f);

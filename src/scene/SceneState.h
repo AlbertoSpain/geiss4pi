@@ -3,6 +3,7 @@
 #include "geiss4pi/Types.h"
 #include "scene/Preset.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,12 @@ public:
     void directorSelectPreset(int index, float transitionS);
     void directorSetDensity(float density);
 
+    // Global animation pace (Config::motionSpeed): scales per-frame warp
+    // motion here; the render loop scales the shader animation clock by the
+    // same factor so every motion source slows coherently.
+    void setPace(float pace) { pace_ = std::clamp(pace, 0.1f, 2.f); }
+    float pace() const { return pace_; }
+
     void update(float dt, const MusicalState& music);
 
     const RenderParams& renderParams() const { return params_; }
@@ -104,6 +111,7 @@ private:
     float beatImpulse_ = 0.f;
     float flashThisFrame_ = 0.f;
     float paletteCyclePhase_ = 0.f;
+    float pace_ = 1.f;
 
     RenderParams params_{};
 };

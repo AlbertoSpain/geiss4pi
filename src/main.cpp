@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -290,6 +291,7 @@ int main(int argc, char** argv) {
     std::printf("Loaded %zu preset(s)\n", presets.size());
 
     SceneState scene(presets);
+    scene.setPace(config.motionSpeed);
     if (startPreset >= 1) {
         scene.selectPreset(startPreset - 1);
     }
@@ -364,6 +366,29 @@ int main(int argc, char** argv) {
         directorItem.selected = directorSelected;
         directorItem.onChange = directorOnChange;
         menuItems.push_back(directorItem);
+    }
+    {
+        // Global animation pace. The shader clock and the per-frame warp
+        // params both scale with it (SceneState::setPace + the render loop's
+        // animation clock), so everything slows/speeds coherently.
+        static const float kPaceValues[] = {0.4f, 0.55f, 0.7f, 0.85f, 1.0f, 1.3f};
+        MenuItem paceItem;
+        paceItem.label = "Motion Speed";
+        paceItem.options = {"40%", "55%", "70%", "85%", "100%", "130%"};
+        int paceSelected = 0;
+        for (int i = 1; i < 6; ++i) {
+            if (std::fabs(kPaceValues[i] - config.motionSpeed) <
+                std::fabs(kPaceValues[paceSelected] - config.motionSpeed)) {
+                paceSelected = i;
+            }
+        }
+        paceItem.selected = paceSelected;
+        paceItem.onChange = [&scene, &config, &configPath](int idx) {
+            config.motionSpeed = kPaceValues[idx];
+            scene.setPace(config.motionSpeed);
+            config.save(configPath);
+        };
+        menuItems.push_back(paceItem);
     }
     {
         MenuItem setupItem;
@@ -449,7 +474,10 @@ int main(int argc, char** argv) {
         auto now = std::chrono::steady_clock::now();
         float dt = std::chrono::duration<float>(now - lastTime).count();
         lastTime = now;
-        clock += dt;
+        // Animation clock scales with the global pace so time-driven motion
+        // (plasma/tunnel scroll, wobble, chaser orbits, burst particles)
+        // slows along with the per-frame warp params (SceneState::update).
+        clock += dt * scene.pace();
 
         if (overlay.isSetupActive()) {
             // Full takeover: the live visualizer is NOT rendered at all this

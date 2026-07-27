@@ -40,6 +40,7 @@ Config Config::load(const std::string& path) {
         if (j.contains("first_boot_done")) cfg.firstBootDone = j.at("first_boot_done").get<bool>();
         if (j.contains("audio_output")) cfg.audioOutput = j.at("audio_output").get<std::string>();
         if (j.contains("director_enabled")) cfg.directorEnabled = j.at("director_enabled").get<bool>();
+        if (j.contains("motion_speed")) cfg.motionSpeed = j.at("motion_speed").get<float>();
         if (j.contains("llm_enabled")) cfg.llmEnabled = j.at("llm_enabled").get<bool>();
         if (j.contains("llm_endpoint")) cfg.llmEndpoint = j.at("llm_endpoint").get<std::string>();
         if (j.contains("llm_api_key")) cfg.llmApiKey = j.at("llm_api_key").get<std::string>();
@@ -54,6 +55,7 @@ bool Config::save(const std::string& path) const {
     j["first_boot_done"] = firstBootDone;
     j["audio_output"] = audioOutput;
     j["director_enabled"] = directorEnabled;
+    j["motion_speed"] = motionSpeed;
     j["llm_enabled"] = llmEnabled;
     j["llm_endpoint"] = llmEndpoint;
     j["llm_api_key"] = llmApiKey;
