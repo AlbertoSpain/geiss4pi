@@ -122,10 +122,16 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     glBindVertexArray(0);
 #endif
 
-    // Waveform dynamic buffer: vec3 (clipX, clipY, t) per point.
-    waveCapacity_ = kWaveformPoints;
+    // Waveform dynamic buffer: vec3 (clipX, clipY, t) per vertex. Line and
+    // circle modes draw a triangle-strip ribbon (two vertices per waveform
+    // point -- docs/workplan.md#A4), hence the 2x capacity; dots mode uses
+    // one vertex per point.
+    waveCapacity_ = 2 * kWaveformPoints;
 #if GEISS4PI_GL_CORE
     glGenVertexArrays(1, &waveVao_);
+    // Dots mode sizes points in the vertex shader (gl_PointSize); on the core
+    // profile that requires an explicit enable (always on in GLES2).
+    glEnable(GL_PROGRAM_POINT_SIZE);
 #endif
     glGenBuffers(1, &waveVbo_);
 #if GEISS4PI_GL_CORE
@@ -293,24 +299,63 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
             verts.push_back(t);
         }
 
+        // Line/circle modes extrude the point list into a triangle-strip
+        // ribbon: glLineWidth silently degrades to 1px hairlines on drivers
+        // without wide-line support (GLES2 only guarantees width 1; the Pi's
+        // vc4 among them -- docs/workplan.md#A4). Two vertices per point,
+        // offset along the segment normal by half the thickness; the x
+        // offset is scaled by internalH_/internalW_ so thickness stays
+        // isotropic in pixels despite the asymmetric clip-to-pixel mapping.
+        bool ribbon = params.waveformMode != 2;
+        std::vector<float> ribbonVerts;
+        if (ribbon && count >= 2) {
+            float hw = std::max(1.f, params.waveformThickness) * (2.f / static_cast<float>(internalH_)) * 0.5f;
+            float aspect = static_cast<float>(internalH_) / static_cast<float>(internalW_);
+            ribbonVerts.reserve(count * 6);
+            float dirX = 1.f, dirY = 0.f; // reused for degenerate/last segments
+            for (size_t i = 0; i < count; ++i) {
+                float px = verts[i * 3], py = verts[i * 3 + 1], pt = verts[i * 3 + 2];
+                if (i + 1 < count) {
+                    float dx = verts[(i + 1) * 3] - px;
+                    float dy = verts[(i + 1) * 3 + 1] - py;
+                    float len = std::sqrt(dx * dx + dy * dy);
+                    if (len > 1e-6f) {
+                        dirX = dx / len;
+                        dirY = dy / len;
+                    }
+                }
+                float offX = -dirY * hw * aspect;
+                float offY = dirX * hw;
+                ribbonVerts.push_back(px + offX);
+                ribbonVerts.push_back(py + offY);
+                ribbonVerts.push_back(pt);
+                ribbonVerts.push_back(px - offX);
+                ribbonVerts.push_back(py - offY);
+                ribbonVerts.push_back(pt);
+            }
+        }
+        const std::vector<float>& upload = ribbon ? ribbonVerts : verts;
+        int drawCount = static_cast<int>(upload.size() / 3);
+
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE); // additive
         glUseProgram(waveformProgram_);
         glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
         glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
         glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), params.waveformBrightness);
+        glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"),
+                    std::max(2.f, params.waveformThickness * 2.f));
 #if GEISS4PI_GL_CORE
         glBindVertexArray(waveVao_);
 #endif
         glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-        if (!verts.empty()) {
-            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(verts.size() * sizeof(float)), verts.data());
+        if (drawCount > 0) {
+            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(upload.size() * sizeof(float)),
+                            upload.data());
+            glDrawArrays(ribbon ? GL_TRIANGLE_STRIP : GL_POINTS, 0, drawCount);
         }
-        unsigned primitive = (params.waveformMode == 2) ? GL_POINTS : GL_LINE_STRIP;
-        glLineWidth(std::max(1.f, params.waveformThickness));
-        glDrawArrays(primitive, 0, static_cast<int>(count));
 #if GEISS4PI_GL_CORE
         glBindVertexArray(0);
 #endif

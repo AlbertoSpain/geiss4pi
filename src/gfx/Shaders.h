@@ -165,10 +165,12 @@ in vec3 aPosT;
 uniform int paletteIndex;
 uniform float paletteCyclePhase;
 uniform float brightness;
+uniform float pointSize;
 out vec3 vColor;
 )GLSL" + kPaletteFn + R"GLSL(
 void main() {
     gl_Position = vec4(aPosT.xy, 0.0, 1.0);
+    gl_PointSize = pointSize;
     vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
 }
 )GLSL";
@@ -184,10 +186,12 @@ attribute vec3 aPosT;
 uniform int paletteIndex;
 uniform float paletteCyclePhase;
 uniform float brightness;
+uniform float pointSize;
 varying vec3 vColor;
 )GLSL" + kPaletteFn + R"GLSL(
 void main() {
     gl_Position = vec4(aPosT.xy, 0.0, 1.0);
+    gl_PointSize = pointSize;
     vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
 }
 )GLSL";
