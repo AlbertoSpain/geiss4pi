@@ -19,6 +19,7 @@ has been validated on real hardware).
 | `geiss4pi-first-boot.service` + `first-boot.sh` | One-time Bluetooth naming/discoverability setup, A2DP-only bluetoothd override |
 | `bluetooth-a2dp-only.conf` | Reference/manual-fallback template only -- first-boot.sh generates the real override.conf at runtime after detecting the actual bluetoothd path (see file for why) |
 | `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent NoInputNoOutput pairing agent (systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
+| `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 
 ## Manual provisioning (today)
 
@@ -30,8 +31,8 @@ sudo xargs -a image/packages.txt apt install --no-install-recommends -y
 
 sudo useradd -r -m -G render,input,audio,video geiss4pi || true
 sudo mkdir -p /opt/geiss4pi
-sudo cp build/geiss4pi image/first-boot.sh image/bt-agent.py /opt/geiss4pi/
-sudo chmod +x /opt/geiss4pi/geiss4pi /opt/geiss4pi/first-boot.sh
+sudo cp build/geiss4pi image/first-boot.sh image/bt-agent.py image/bt-helper.sh /opt/geiss4pi/
+sudo chmod +x /opt/geiss4pi/geiss4pi /opt/geiss4pi/first-boot.sh /opt/geiss4pi/bt-helper.sh
 sudo cp -r presets /opt/geiss4pi/presets
 sudo chown -R geiss4pi:geiss4pi /opt/geiss4pi
 

@@ -75,7 +75,8 @@ bool TextRenderer::init(int pointSize) {
     // fallback is best-effort: if none are found, on-screen text is simply
     // skipped (never a hard failure -- see class comment).
     const char* candidates[] = {
-        "/System/Library/Fonts/Supplemental/Andale Mono.ttf", // macOS
+        "/System/Library/Fonts/Menlo.ttc",                     // macOS (has U+2713 etc.; Andale Mono doesn't)
+        "/System/Library/Fonts/Supplemental/Andale Mono.ttf",  // macOS fallback
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", // Debian / Raspberry Pi OS
         "/usr/share/fonts/truetype/freefont/FreeMono.ttf",
         "/usr/share/fonts/TTF/DejaVuSansMono.ttf",

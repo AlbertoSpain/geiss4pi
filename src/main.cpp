@@ -24,6 +24,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -31,7 +32,55 @@
 #include <string>
 #include <vector>
 
+#if defined(__linux__)
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
+
+#if defined(__linux__)
+namespace {
+
+// Bluetooth pairing support for the setup wizard (Pi appliance only). The
+// wizard's GL UI is a pure front-end: all BlueZ interaction lives in the
+// external image/bt-helper.sh so it can be edited and tested over SSH without
+// recompiling (docs/controls.md#first-boot-setup-wizard).
+std::string findBtHelper() {
+    for (const char* cand : {"/opt/geiss4pi/bt-helper.sh", "image/bt-helper.sh"}) {
+        if (access(cand, X_OK) == 0) return cand;
+    }
+    return {};
+}
+
+// Live status line for the Pairing step, polled every rendered frame --
+// throttled to one helper invocation per 2 s. Each poll (re-)enables
+// discoverable mode (idempotent, and it outlives BlueZ's DiscoverableTimeout
+// while the user is on this step), then reports who is connected.
+std::string btPairingStatus(const std::string& helper) {
+    static std::string cached = "Enabling Bluetooth visibility...";
+    static auto lastPoll = std::chrono::steady_clock::time_point{};
+    auto now = std::chrono::steady_clock::now();
+    if (now - lastPoll < std::chrono::seconds(2)) return cached;
+    lastPoll = now;
+
+    std::system((helper + " discoverable-on >/dev/null 2>&1 &").c_str());
+    FILE* p = popen((helper + " status 2>/dev/null").c_str(), "r");
+    if (!p) return cached;
+    char line[256] = {0};
+    if (!std::fgets(line, sizeof(line), p)) line[0] = '\0';
+    pclose(p);
+    std::string s(line);
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+    if (s.rfind("CONNECTED ", 0) == 0) {
+        cached = "\xE2\x9C\x93 Paired with " + s.substr(10);
+    } else if (s.rfind("WAITING ", 0) == 0) {
+        cached = "Visible as \"" + s.substr(8) + "\"  \xC2\xB7  waiting for your phone...";
+    }
+    return cached;
+}
+
+} // namespace
+#endif
 using namespace geiss4pi;
 
 namespace {
@@ -408,12 +457,27 @@ int main(int argc, char** argv) {
     // RetroPie/EmulationStation's first-run config UI) that mixes
     // configuration steps with explanation, never blended with the live
     // visualizer (docs/vision.md, docs/controls.md#first-boot-setup-wizard).
+    // Appliance-only steps (Bluetooth pairing, audio routing) simply aren't
+    // added on desktop builds -- the step list is data, so each platform gets
+    // its own wizard without hiding anything at render time.
+#if defined(__linux__)
+    const std::string btHelper = findBtHelper();
+#endif
     std::vector<SetupStep> setupSteps;
     setupSteps.push_back({"Welcome", "Welcome to geiss4pi! Let's get you set up.", {}, 0, nullptr});
-    setupSteps.push_back(
-        {"Pairing", "Pair your phone over Bluetooth to stream music to this device.", {}, 0, nullptr});
+#if defined(__linux__)
+    {
+        SetupStep pairingStep;
+        pairingStep.title = "Pairing";
+        pairingStep.body = "Pair your phone over Bluetooth to stream music to this device.";
+        if (!btHelper.empty()) {
+            pairingStep.statusProvider = [btHelper]() { return btPairingStatus(btHelper); };
+        }
+        setupSteps.push_back(std::move(pairingStep));
+    }
     setupSteps.push_back({"Audio Output", "Choose where sound comes out:", {"HDMI", "Jack", "Both"},
                           outputSelected, outputOnChange});
+#endif
     setupSteps.push_back({"Controls",
                           "1-9 presets, Space random, arrows zoom/rotate, E effect, K mirror, [ ] density.",
                           {},
@@ -506,6 +570,13 @@ int main(int argc, char** argv) {
         if (setupWasActive) {
             config.firstBootDone = true;
             config.save(configPath);
+#if defined(__linux__)
+            // Stop advertising once the wizard is done; already-paired
+            // devices reconnect fine without discoverable mode.
+            if (!btHelper.empty()) {
+                std::system((btHelper + " discoverable-off >/dev/null 2>&1 &").c_str());
+            }
+#endif
             setupWasActive = false;
         }
 

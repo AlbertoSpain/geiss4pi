@@ -78,3 +78,17 @@ config, docs/architecture.md#ui). This is our own in-app wizard, separate from a
 addition to any OS-level first-boot customization (hostname/Wi-Fi/SSH) done via
 Raspberry Pi Imager's own dialog when flashing the card -- that's a different tool we
 don't control.
+
+The step list is **platform-conditional data**: appliance-only steps simply aren't
+added on desktop builds, so the desktop wizard is Welcome → Controls → Auto Director
+→ Ready, while the Pi adds Pairing and Audio Output. The wizard stays a pure GL
+front-end -- system-level work is delegated to external scripts.
+
+**Pairing step (Pi only)**: a *live* step, not just an explanation. While it is on
+screen the appliance is kept Bluetooth-discoverable/pairable, the status line shows
+`Visible as "<name>" · waiting for your phone...`, and it flips to a green
+`✓ Paired with <device>` the moment a phone connects (the persistent auto-accept
+agent answers the pairing itself -- image/bt-agent.py). All BlueZ interaction lives
+in `image/bt-helper.sh` (discoverable-on/off, status), polled every 2 s -- editable
+and testable over SSH without recompiling. When the wizard finishes, discoverable
+mode is switched back off; already-paired phones reconnect without it.

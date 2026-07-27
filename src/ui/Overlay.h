@@ -30,6 +30,11 @@ struct SetupStep {
     std::vector<std::string> options; // empty => pure info step
     int selected = 0;
     std::function<void(int)> onChange;
+    // Optional live status line, polled every rendered frame while the step
+    // is showing (providers should cache/throttle anything expensive). Drawn
+    // highlighted below the body; a leading UTF-8 checkmark renders green.
+    // Used by the Pi's Bluetooth pairing step (docs/controls.md#first-boot-setup-wizard).
+    std::function<std::string()> statusProvider;
 };
 
 enum class NavAction { Up, Down, Left, Right, Confirm, Cancel };

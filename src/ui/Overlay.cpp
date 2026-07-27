@@ -149,14 +149,16 @@ void Overlay::renderSetup(TextRenderer& text, int screenW, int screenH) {
                               screenW, screenH);
 
     bool interactive = !step.options.empty();
+    std::string status = step.statusProvider ? step.statusProvider() : std::string();
     float cardW = std::min(860.f * s, sw - 80.f * s);
     std::vector<std::string> bodyLines = wrapLines(text, step.body, cardW - 96.f * s, FontSize::Body);
 
     // Content-driven card height: header, title + underline, body lines,
-    // optional value pill, hint, progress dots.
+    // optional status line, optional value pill, hint, progress dots.
     float pad = 34.f * s;
     float cardH = pad + lhS + 14.f * s + lhT + 10.f * s + 4.f * s + 22.f * s +
                   static_cast<float>(bodyLines.size()) * (lhB + 6.f * s) +
+                  (status.empty() ? 0.f : lhB + 14.f * s) +
                   (interactive ? lhB + 18.f * s + 24.f * s : 0.f) + 30.f * s + lhS + 24.f * s + 8.f * s +
                   pad * 0.7f;
     float cardX = (sw - cardW) / 2.f;
@@ -180,6 +182,19 @@ void Overlay::renderSetup(TextRenderer& text, int screenW, int screenH) {
 
     for (const std::string& line : bodyLines) {
         text.drawCentered(line, centerX, y, 0.82f, 0.84f, 0.90f, screenW, screenH, FontSize::Body);
+        y += lhB + 6.f * s;
+    }
+
+    if (!status.empty()) {
+        y += 8.f * s;
+        // Green once it reports success (leading UTF-8 checkmark), warm
+        // amber while still waiting.
+        bool ok = status.compare(0, 3, "\xE2\x9C\x93") == 0;
+        if (ok) {
+            text.drawCentered(status, centerX, y, 0.45f, 0.90f, 0.55f, screenW, screenH, FontSize::Body);
+        } else {
+            text.drawCentered(status, centerX, y, 0.95f, 0.75f, 0.35f, screenW, screenH, FontSize::Body);
+        }
         y += lhB + 6.f * s;
     }
 
