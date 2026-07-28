@@ -20,6 +20,7 @@ has been validated on real hardware).
 | `bluetooth-a2dp-only.conf` | Reference/manual-fallback template only -- first-boot.sh generates the real override.conf at runtime after detecting the actual bluetoothd path (see file for why) |
 | `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent NoInputNoOutput pairing agent (systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
+| `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
 
 ## Manual provisioning (today)
 
@@ -35,6 +36,9 @@ sudo cp build/geiss4pi image/first-boot.sh image/bt-agent.py image/bt-helper.sh 
 sudo chmod +x /opt/geiss4pi/geiss4pi /opt/geiss4pi/first-boot.sh /opt/geiss4pi/bt-helper.sh
 sudo cp -r presets /opt/geiss4pi/presets
 sudo chown -R geiss4pi:geiss4pi /opt/geiss4pi
+
+sudo mkdir -p /etc/wireplumber/wireplumber.conf.d
+sudo cp image/wireplumber-bluez-headless.conf /etc/wireplumber/wireplumber.conf.d/
 
 sudo cp image/geiss4pi.service image/geiss4pi-first-boot.service image/geiss4pi-bt-agent.service /etc/systemd/system/
 sudo systemctl daemon-reload
