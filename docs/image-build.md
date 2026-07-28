@@ -69,7 +69,8 @@ sudo apt install --no-install-recommends \
   git cmake g++ pkg-config \
   libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev \
   libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
-  libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez
+  libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez \
+  libspa-0.2-bluetooth pulseaudio-utils fonts-dejavu-core
 git clone <repo> && cd geiss4pi
 cmake -B build -DGEISS4PI_PLATFORM=SDL && cmake --build build -j4
 SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi
