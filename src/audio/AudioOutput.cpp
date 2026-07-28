@@ -114,8 +114,13 @@ bool AudioOutput::configureOutput(AudioOutputMode mode) {
     std::fprintf(stderr, "AudioOutput: configuring output mode: %s\n",
                  mode == AudioOutputMode::Hdmi ? "HDMI" : mode == AudioOutputMode::Jack ? "Jack" : "Both");
     auto hdmi = findSinkContaining("hdmi");
+    // Jack sink naming varies: older stacks expose "...analog..." /
+    // "...headphone...", but a real Pi 3B+ (Raspberry Pi OS, PipeWire 1.4)
+    // names it alsa_output.platform-3f00b840.mailbox.stereo-fallback --
+    // the headphone jack is driven through the VideoCore mailbox there.
     auto jack = findSinkContaining("analog");
     if (!jack) jack = findSinkContaining("headphone");
+    if (!jack) jack = findSinkContaining("mailbox");
 
     switch (mode) {
         case AudioOutputMode::Hdmi:
