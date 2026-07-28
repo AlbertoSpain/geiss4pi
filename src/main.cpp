@@ -75,6 +75,8 @@ std::string btPairingStatus(const std::string& helper) {
         cached = "\xE2\x9C\x93 Paired with " + s.substr(10);
     } else if (s.rfind("WAITING ", 0) == 0) {
         cached = "Visible as \"" + s.substr(8) + "\"  \xC2\xB7  waiting for your phone...";
+    } else if (s.rfind("ERROR ", 0) == 0) {
+        cached = "Bluetooth problem: " + s.substr(6);
     }
     return cached;
 }

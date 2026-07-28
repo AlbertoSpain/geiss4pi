@@ -6,10 +6,16 @@
 # recompiling, and reused standalone for diagnostics:
 #
 #   bt-helper.sh discoverable-on    make the appliance visible & pairable
+#                                   (unblocks rfkill and powers the adapter
+#                                   on first -- "discoverable on" fails
+#                                   silently on a powered-off adapter)
 #   bt-helper.sh discoverable-off   stop advertising (wizard finished)
 #   bt-helper.sh status             one line: "CONNECTED <device alias>" if an
 #                                   audio source is connected, else
-#                                   "WAITING <our bt name>"
+#                                   "WAITING <our bt name>", else
+#                                   "ERROR <reason>" -- status verifies the
+#                                   adapter really is powered + discoverable
+#                                   instead of assuming discoverable-on worked
 #
 # Pairing itself needs no interaction: the persistent NoInputNoOutput agent
 # (bt-agent.py / geiss4pi-bt-agent.service) auto-accepts requests. This script
@@ -21,6 +27,10 @@
 cmd="$1"
 case "$cmd" in
   discoverable-on)
+    # /dev/rfkill is group netdev on Pi OS, so this works unprivileged there;
+    # harmless no-op if it doesn't.
+    rfkill unblock bluetooth >/dev/null 2>&1 || true
+    bluetoothctl power on >/dev/null 2>&1
     bluetoothctl discoverable on >/dev/null 2>&1
     bluetoothctl pairable on >/dev/null 2>&1
     ;;
@@ -28,13 +38,28 @@ case "$cmd" in
     bluetoothctl discoverable off >/dev/null 2>&1
     ;;
   status)
+    show=$(bluetoothctl show 2>/dev/null)
+    if [ -z "$show" ]; then
+      echo "ERROR no Bluetooth adapter found (bluetooth.service running?)"
+      exit 0
+    fi
+    case "$show" in
+      *"Powered: yes"*) ;;
+      *) echo "ERROR Bluetooth adapter is powered off (rfkill block?)"
+         exit 0 ;;
+    esac
     dev=$(bluetoothctl devices Connected 2>/dev/null | head -n1 | cut -d' ' -f3-)
     if [ -n "$dev" ]; then
       echo "CONNECTED $dev"
-    else
-      name=$(bluetoothctl show 2>/dev/null | sed -n 's/^[[:space:]]*Alias: //p' | head -n1)
-      echo "WAITING ${name:-geiss4pi}"
+      exit 0
     fi
+    case "$show" in
+      *"Discoverable: yes"*) ;;
+      *) echo "ERROR adapter is on but not discoverable (D-Bus permissions?)"
+         exit 0 ;;
+    esac
+    name=$(printf '%s\n' "$show" | sed -n 's/^[[:space:]]*Alias: //p' | head -n1)
+    echo "WAITING ${name:-geiss4pi}"
     ;;
   *)
     echo "usage: $0 {discoverable-on|discoverable-off|status}" >&2

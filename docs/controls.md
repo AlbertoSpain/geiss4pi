@@ -90,5 +90,8 @@ screen the appliance is kept Bluetooth-discoverable/pairable, the status line sh
 `✓ Paired with <device>` the moment a phone connects (the persistent auto-accept
 agent answers the pairing itself -- image/bt-agent.py). All BlueZ interaction lives
 in `image/bt-helper.sh` (discoverable-on/off, status), polled every 2 s -- editable
-and testable over SSH without recompiling. When the wizard finishes, discoverable
-mode is switched back off; already-paired phones reconnect without it.
+and testable over SSH without recompiling. The status is *verified*, not assumed:
+if the adapter is missing, powered off, or refuses discoverable mode (rfkill,
+D-Bus permissions), the status line says so (`Bluetooth problem: ...`) instead of
+pretending to wait. When the wizard finishes, discoverable mode is switched back
+off; already-paired phones reconnect without it.
