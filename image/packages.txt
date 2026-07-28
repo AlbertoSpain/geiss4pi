@@ -6,6 +6,9 @@ pipewire
 pipewire-pulse
 wireplumber
 libpipewire-0.3-0
+# PipeWire's Bluetooth plugin: without it there is NO A2DP profile, so phones
+# pair fine but the audio connection is refused (seen on real Pi 3B+).
+libspa-0.2-bluetooth
 pulseaudio-utils
 bluez
 libdrm2

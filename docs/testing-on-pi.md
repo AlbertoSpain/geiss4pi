@@ -60,7 +60,7 @@ sudo apt install --no-install-recommends -y \
   libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev \
   libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
   libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez \
-  fonts-dejavu-core
+  libspa-0.2-bluetooth pulseaudio-utils fonts-dejavu-core
 ```
 
 ## 3. Enable the GPU driver
@@ -196,7 +196,8 @@ exists, or just mention it when reporting back).
 | Compile succeeds but `PipeWireSource.cpp` isn't in the build | `libpipewire-0.3-dev` not found by pkg-config at configure time | re-run `cmake -B build` and check for the "PipeWire found"/"not found" line |
 | `AudioOutput: 'pactl' not available` | `pulseaudio-utils` package missing (only added to `image/packages.txt` recently) | `sudo apt install -y pulseaudio-utils` |
 | Audio output routing does nothing | sink name substring mismatch (see step 7) | `pactl list short sinks` output |
-| `bluetoothctl`: `Failed to set discoverable on: org.bluez.Error.Failed` | Bluetooth adapter soft-blocked by rfkill | `rfkill list bluetooth`; fix with `sudo rfkill unblock bluetooth`, then `sudo systemctl restart bluetooth` and retry |
+| `bluetoothctl`: `Failed to set discoverable on: org.bluez.Error.Failed`, or `Powered: no` that won't turn on | Bluetooth adapter soft-blocked by rfkill (confirmed on a real Pi 3B+: it can ship this way, and systemd-rfkill persists the block across reboots) | `rfkill list bluetooth`; fix with `sudo rfkill unblock bluetooth`, then `sudo systemctl restart bluetooth` and retry |
+| Phone *pairs* but then fails to *connect* (audio never starts) | `libspa-0.2-bluetooth` missing -- PipeWire has no Bluetooth plugin, so no A2DP sink profile is offered and the phone's audio connection is refused (confirmed on a real Pi 3B+) | `sudo apt install -y libspa-0.2-bluetooth && systemctl --user restart pipewire wireplumber pipewire-pulse`, then forget + re-pair from the phone |
 | Phone disconnects from Bluetooth after a while | Pi 3's onboard BT (BCM43438 over UART) is weak/interference-prone; not something geiss4pi's code controls | `journalctl -u bluetooth -f` while it happens, `dmesg \| grep -i blue`, try moving the phone closer / away from the HDMI cable and Wi-Fi router (2.4GHz interference) |
 | `journalctl -u bluetooth` shows `Unable to get io data for Hands-Free unit: getpeername: Transport endpoint is not connected` + `avdtp.c:stream_rej_to_err() Too small packet for stream_rej` | Phone negotiating HFP/HSP (call audio) alongside A2DP; bluetoothd has no telephony backend so it fails repeatedly and was observed to disrupt the A2DP media stream too | let `first-boot.sh` install the A2DP-only override (it auto-detects the real bluetoothd path), or apply it by hand -- see `image/bluetooth-a2dp-only.conf` for the exact commands |
 | `journalctl -u bluetooth` shows `src/device.c:new_auth() No agent available for request type N` / `device_request_passkey: Operation not permitted`, phone disconnects after pairing/reconnecting | No persistent pairing agent registered -- `bluetoothctl agent on` only lasts for that shell session; once closed, BlueZ has nothing to answer confirmation/passkey requests, so the handshake fails | install and enable `geiss4pi-bt-agent.service` (see `image/bt-agent.py`) -- a permanent NoInputNoOutput auto-accept agent; `systemctl status geiss4pi-bt-agent` should show it running |
