@@ -2,6 +2,10 @@
 Description=geiss4pi Bluetooth pairing agent (NoInputNoOutput, auto-accept)
 After=bluetooth.service
 Requires=bluetooth.service
+# Seen on a real Pi: the unit enabled without bt-agent.py copied to /opt
+# produced a silent infinite restart loop (200+ retries). With the condition,
+# systemd instead reports a clear "Condition check failed" and stays quiet.
+ConditionPathExists=/opt/geiss4pi/bt-agent.py
 
 [Service]
 Type=simple
