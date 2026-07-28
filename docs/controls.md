@@ -87,8 +87,10 @@ front-end -- system-level work is delegated to external scripts.
 **Pairing step (Pi only)**: a *live* step, not just an explanation. While it is on
 screen the appliance is kept Bluetooth-discoverable/pairable, the status line shows
 `Visible as "<name>" · waiting for your phone...`, and it flips to a green
-`✓ Paired with <device>` the moment a phone connects (the persistent auto-accept
-agent answers the pairing itself -- image/bt-agent.py). All BlueZ interaction lives
+`✓ Paired with <device>` the moment a phone connects. The phone shows a 6-digit
+confirmation code to its user; the Pi's side is answered by the persistent
+auto-confirm agent (image/bt-agent.py), so nothing needs to be typed on the
+appliance. All BlueZ interaction lives
 in `image/bt-helper.sh` (discoverable-on/off, status), polled every 2 s -- editable
 and testable over SSH without recompiling. The status is *verified*, not assumed:
 if the adapter is missing, powered off, or refuses discoverable mode (rfkill,

@@ -18,7 +18,7 @@ has been validated on real hardware).
 | `geiss4pi.service` | systemd unit: runs the engine on boot, no desktop, as an unprivileged user |
 | `geiss4pi-first-boot.service` + `first-boot.sh` | One-time Bluetooth naming/discoverability setup, A2DP-only bluetoothd override |
 | `bluetooth-a2dp-only.conf` | Reference/manual-fallback template only -- first-boot.sh generates the real override.conf at runtime after detecting the actual bluetoothd path (see file for why) |
-| `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent NoInputNoOutput pairing agent (systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
+| `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent auto-confirming pairing agent (DisplayYesNo: the phone shows a 6-digit confirm code, the Pi side auto-accepts; systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 | `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
 

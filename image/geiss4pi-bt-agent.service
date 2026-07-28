@@ -1,5 +1,5 @@
 [Unit]
-Description=geiss4pi Bluetooth pairing agent (NoInputNoOutput, auto-accept)
+Description=geiss4pi Bluetooth pairing agent (DisplayYesNo, auto-confirm)
 After=bluetooth.service
 Requires=bluetooth.service
 # Seen on a real Pi: the unit enabled without bt-agent.py copied to /opt

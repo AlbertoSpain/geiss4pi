@@ -17,7 +17,7 @@
 #                                   adapter really is powered + discoverable
 #                                   instead of assuming discoverable-on worked
 #
-# Pairing itself needs no interaction: the persistent NoInputNoOutput agent
+# Pairing needs no interaction on the Pi: the persistent DisplayYesNo agent
 # (bt-agent.py / geiss4pi-bt-agent.service) auto-accepts requests. This script
 # only toggles visibility and reports state for the on-screen status line.
 #

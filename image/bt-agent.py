@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """Persistent BlueZ pairing agent for the geiss4pi appliance.
 
-Registers a NoInputNoOutput org.bluez.Agent1 that auto-accepts pairing and
-reconnection requests ("just works" mode) -- there's no screen/keyboard on
-the appliance to show a passkey or type a PIN, so someone has to answer
-those D-Bus requests or BlueZ just fails the handshake.
+Registers an auto-accepting org.bluez.Agent1 with DisplayYesNo capability:
+pairing negotiates *numeric comparison*, so the phone shows a 6-digit
+confirmation code and asks its user to confirm, while this agent
+auto-confirms the Pi's side (RequestConfirmation returns immediately).
+Someone has to answer those D-Bus requests or BlueZ just fails the
+handshake.
+
+Earlier versions used NoInputNoOutput ("just works": no code anywhere),
+but real-phone testing against a Pi 3B+ found phones happily pairing via
+the code-confirmation flow while giving an unexplained "incorrect PIN"
+error otherwise -- DisplayYesNo matches what phones expect from an audio
+device and gives their user a visible confirm step, at the same effective
+trust level (the Pi side auto-confirms either way).
 
 Why this exists: `bluetoothctl`'s interactive "agent on" only registers an
 agent for the lifetime of that shell session. Once you close it, BlueZ has
@@ -68,9 +77,9 @@ def main():
     bus = dbus.SystemBus()
     Agent(bus, AGENT_PATH)
     manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.AgentManager1")
-    manager.RegisterAgent(AGENT_PATH, "NoInputNoOutput")
+    manager.RegisterAgent(AGENT_PATH, "DisplayYesNo")
     manager.RequestDefaultAgent(AGENT_PATH)
-    print("geiss4pi bt-agent: registered NoInputNoOutput agent, auto-accepting pairing", flush=True)
+    print("geiss4pi bt-agent: registered DisplayYesNo agent, auto-confirming pairing", flush=True)
     GLib.MainLoop().run()
 
 
