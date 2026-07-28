@@ -39,6 +39,11 @@ else
   echo "  skipping A2DP-only override (see image/bluetooth-a2dp-only.conf)" >&2
 fi
 
+# The adapter can start rfkill-soft-blocked (seen on a real Pi 3B+: the
+# block persists across reboots via systemd-rfkill, leaving Powered: no and
+# every discoverable/pair attempt failing silently). Unblock once, as root.
+command -v rfkill >/dev/null 2>&1 && rfkill unblock bluetooth || true
+
 # Friendly Bluetooth name, plus initial visibility so pairing works even
 # before the setup wizard first runs. This is only the pre-wizard state:
 # the wizard's Pairing step owns discoverability from then on (re-asserted
