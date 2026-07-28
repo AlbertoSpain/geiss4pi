@@ -39,11 +39,14 @@ else
   echo "  skipping A2DP-only override (see image/bluetooth-a2dp-only.conf)" >&2
 fi
 
-# Friendly, discoverable Bluetooth name so pairing from a phone is obvious.
+# Friendly Bluetooth name, plus initial visibility so pairing works even
+# before the setup wizard first runs. This is only the pre-wizard state:
+# the wizard's Pairing step owns discoverability from then on (re-asserted
+# every 2s via bt-helper.sh, switched off when the wizard completes), so no
+# permanent discoverable-timeout is set here.
 if command -v bluetoothctl >/dev/null 2>&1; then
   HOSTNAME_SHORT=$(hostname -s)
   bluetoothctl system-alias "geiss4pi-${HOSTNAME_SHORT}" || true
-  bluetoothctl discoverable-timeout 0 || true
   bluetoothctl power on || true
   bluetoothctl discoverable on || true
   bluetoothctl pairable on || true

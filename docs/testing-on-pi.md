@@ -87,6 +87,14 @@ cmake --build build -j4
 If this fails, it's almost certainly a GLES2/header issue — see
 [Troubleshooting](#troubleshooting) and send me the exact compiler error.
 
+> **Two ways to test from here.** This guide continues with the *manual* flow: you
+> run the binary yourself over SSH, and none of the appliance provisioning
+> (`image/first-boot.sh`, the pairing agent, `bt-helper.sh`) is installed or runs
+> automatically -- ideal for validating the engine itself. If you want to test the
+> full appliance experience instead (including the setup wizard's live Pairing
+> step, which needs `bt-helper.sh` in `/opt/geiss4pi/`), do the provisioning in
+> [image/README.md](../image/README.md) (step 9 below) *before* the first run.
+
 ## 5. First manual run
 
 Run it directly from the SSH session, with the display attached to HDMI:
@@ -109,10 +117,13 @@ and see [Troubleshooting](#troubleshooting).
 
 ## 6. Test real audio input
 
-1. Pair your phone over Bluetooth (`bluetoothctl` → `power on`, `agent on`,
-   `scan on`, `pair <MAC>`, `trust <MAC>`, `connect <MAC>` — or use `bluetoothctl`
-   interactively). geiss4pi's first-boot script also makes the Pi discoverable/
-   pairable automatically (see `image/first-boot.sh`).
+1. Pair your phone over Bluetooth. **In the manual flow nothing has made the Pi
+   discoverable automatically** (`image/first-boot.sh` only runs if you installed
+   the appliance services -- step 9). So either: complete the wizard's Pairing
+   step, which keeps the Pi discoverable while it's on screen (needs
+   `bt-helper.sh` provisioned, see the note above step 5); or do it by hand:
+   `bluetoothctl` → `power on`, `agent on`, `discoverable on`, `pairable on`,
+   then pair from the phone (or `pair <MAC>`, `trust <MAC>`, `connect <MAC>`).
 2. In `raspi-config` or via `wpctl`/`pactl`, make sure the Bluetooth A2DP sink becomes
    the default PipeWire sink once connected.
 3. Play music from the phone. If the engine was built with PipeWire support
