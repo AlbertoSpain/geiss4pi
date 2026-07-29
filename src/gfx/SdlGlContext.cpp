@@ -36,6 +36,10 @@ bool SdlGlContext::init(int width, int height, const std::string& title) {
         return false;
     }
 
+    // A visualizer never wants a mouse cursor floating over it (the appliance
+    // has no pointer at all, but a plugged/paired mouse would still draw one).
+    SDL_ShowCursor(SDL_DISABLE);
+
     glContext_ = SDL_GL_CreateContext(window_);
     if (!glContext_) {
         std::fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
