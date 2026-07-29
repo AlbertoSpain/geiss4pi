@@ -24,6 +24,22 @@ RestartSec=2
 # gives PipeWire realtime threads; deprioritizing the visualizer covers the
 # non-RT remainder. A dropped frame is invisible next to dropped audio.
 Nice=10
+# Nice=10 alone proved insufficient (still dropping on a good PSU): our
+# PipeWire capture stream is a live node in the audio graph -- every cycle
+# WAITS for its process callback, so if that thread is late the whole graph
+# overruns and A2DP glitches. PipeWire's client-side module-rt promotes the
+# stream's data thread to SCHED_FIFO, but a system service gets
+# RLIMIT_RTPRIO=0 by default, so the direct sched_setscheduler path fails
+# (and rtkit may refuse a sessionless service user). Grant the rlimits so
+# the promotion always succeeds -- only the tiny capture callback runs RT,
+# the renderer itself stays at nice 10.
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+# Keep the renderer off core 0: the Pi routes most IRQs there, including
+# the UART carrying Bluetooth HCI -- render load on core 0 delays interrupt
+# servicing enough to corrupt/starve the BT link itself, independently of
+# PipeWire scheduling. Three cores are plenty (render + audio + input).
+CPUAffinity=1 2 3
 
 [Install]
 WantedBy=multi-user.target

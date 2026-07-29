@@ -54,6 +54,48 @@ gpu_mem=128
 
 Check status/logs with `systemctl status geiss4pi` and `journalctl -u geiss4pi -f`.
 
+When updating an existing install after the unit files change in the repo,
+re-copy them and reload:
+
+```sh
+sudo cp image/geiss4pi.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart geiss4pi
+```
+
+## Troubleshooting: A2DP audio drops while the visualizer runs
+
+Symptom: Bluetooth audio stutters/cuts with `geiss4pi` running and is clean the
+moment the process is killed, even on a good PSU. Two mechanisms, both addressed
+by `geiss4pi.service` (`LimitRTPRIO`/`LimitMEMLOCK` + `CPUAffinity`, see comments
+in the unit):
+
+1. The engine's PipeWire capture stream is a node in the audio graph — every
+   audio cycle waits for its callback. If that thread isn't SCHED_FIFO it
+   inherits the process's nice 10 and arrives late under render load.
+2. Render load on core 0 delays IRQ servicing for the UART that carries
+   Bluetooth HCI, starving the radio link itself.
+
+To confirm which one you're seeing (over SSH, while music is playing and cutting):
+
+```sh
+# Is anything NOT realtime that should be? Look for cls TS (timeshare) vs
+# FF/RR on pipewire, wireplumber and the geiss4pi data thread ("data-loop"/
+# "geiss4pi-pipewi"):
+ps -eLo pid,tid,cls,rtprio,ni,comm | grep -Ei 'pipewire|wireplumber|geiss'
+
+# Graph health: ERR column counts xruns per node; also note the QUANT column
+# (>= 1024 is comfortable; <= 256 means something is forcing tiny cycles):
+pw-top -b -n 10
+
+# Rule out thermal/undervoltage throttling (0x0 = clean):
+vcgencmd get_throttled && vcgencmd measure_temp
+```
+
+If drops persist with the updated unit, retest with a lower render load
+(`quality` preset in config) — if that fixes it, the remaining bottleneck is
+memory bandwidth / IRQ latency and the internal resolution should stay lower
+on the 3B+.
+
 ## Later: pi-gen stage
 
 Phase 6 will add a `stage-geiss4pi/` pi-gen stage that automates exactly the
