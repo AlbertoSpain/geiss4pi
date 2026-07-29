@@ -175,8 +175,10 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     // Waveform dynamic buffer: vec3 (clipX, clipY, t) per vertex. Line and
     // circle modes draw a triangle-strip ribbon (two vertices per waveform
     // point -- docs/workplan.md#A4), hence the 2x capacity; dots mode uses
-    // one vertex per point.
-    waveCapacity_ = 2 * kWaveformPoints;
+    // one vertex per point. The overlay pass shares this buffer and its
+    // worst case (grid stamp + starfield + bursts + chasers + comets) is
+    // larger than the ribbon's, hence the 4096 floor.
+    waveCapacity_ = std::max<size_t>(2 * kWaveformPoints, 4096);
 #if GEISS4PI_GL_CORE
     glGenVertexArrays(1, &waveVao_);
     // Dots mode sizes points in the vertex shader (gl_PointSize); on the core
@@ -426,10 +428,12 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
 #endif
     }
 
-    // --- Overlay pass: bursts/chasers into the same feedback FBO, so the
-    // warp smears them into trails on subsequent frames. Also runs while
-    // disabled if burst particles from a previous preset are still alive.
-    if (params.burstEnabled || params.chasersEnabled || !burstPool_.empty()) {
+    // --- Overlay pass: bursts/chasers/comets/grid/starfield into the same
+    // feedback FBO, so the warp smears them into trails on subsequent frames.
+    // Also runs while disabled if burst particles from a previous preset are
+    // still alive.
+    if (params.burstEnabled || params.chasersEnabled || params.cometsEnabled ||
+        params.gridEnabled || params.starfieldEnabled || !burstPool_.empty()) {
         drawOverlays(params, time);
     }
 
@@ -566,10 +570,98 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         }
     }
 
-    // Build one (x, y, t) point list for both overlays; t picks the palette
-    // color in the shared waveform program.
+    // --- Comets: a few bright heads cruising across the screen on gently
+    // curving paths; the warp feedback draws their tails for free. The pool
+    // resizes to the preset's count; leavers respawn at a random edge aiming
+    // roughly back across the screen.
+    auto frand = [] { return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX); };
+    if (params.cometsEnabled) {
+        size_t want = static_cast<size_t>(std::clamp(params.cometCount, 1, 16));
+        auto spawnComet = [&]() {
+            Comet c;
+            int side = std::rand() % 4;
+            float u = frand() * 2.f - 1.f;
+            switch (side) {
+                case 0: c.x = -1.1f; c.y = u; break;
+                case 1: c.x = 1.1f; c.y = u; break;
+                case 2: c.x = u; c.y = -1.1f; break;
+                default: c.x = u; c.y = 1.1f; break;
+            }
+            // Aim at a random point well inside the screen so every comet
+            // actually crosses instead of grazing a corner.
+            float tx = (frand() - 0.5f) * 0.8f, ty = (frand() - 0.5f) * 0.8f;
+            c.heading = std::atan2(ty - c.y, tx - c.x);
+            c.turn = (frand() - 0.5f) * 0.5f; // rad/s of gentle curvature
+            c.hue = frand();
+            return c;
+        };
+        while (comets_.size() < want) comets_.push_back(spawnComet());
+        if (comets_.size() > want) comets_.resize(want);
+        float speed = params.cometSpeed * (0.7f + 0.6f * params.energy);
+        for (auto& c : comets_) {
+            c.heading += c.turn * dt;
+            c.x += std::cos(c.heading) * speed * dt * aspect;
+            c.y += std::sin(c.heading) * speed * dt;
+            if (c.x < -1.25f || c.x > 1.25f || c.y < -1.25f || c.y > 1.25f) c = spawnComet();
+        }
+    }
+
+    // --- Starfield: perspective fly-through (the "journey" look). Stars
+    // advance toward the viewer; screen position is x/z so they accelerate
+    // outward as they pass, and the warp streaks them into light-speed lines.
+    if (params.starfieldEnabled) {
+        size_t want = static_cast<size_t>(std::clamp(params.starCount, 1, 256));
+        auto spawnStar = [&](bool anywhere) {
+            Star s;
+            s.x = (frand() - 0.5f) * 1.6f;
+            s.y = (frand() - 0.5f) * 1.6f;
+            s.z = anywhere ? 0.15f + frand() * 0.85f : 1.f;
+            s.prevPx = (s.x / s.z) * aspect;
+            s.prevPy = s.y / s.z;
+            return s;
+        };
+        // Initial fill spreads stars across all depths so the field starts
+        // full instead of arriving as a single wave.
+        while (stars_.size() < want) stars_.push_back(spawnStar(true));
+        if (stars_.size() > want) stars_.resize(want);
+        float speed = params.starSpeed * (0.4f + 0.6f * params.energy + 0.5f * params.beatImpulse);
+        for (auto& s : stars_) {
+            s.z -= speed * dt * s.z; // constant perceived (angular) speed
+            float px = s.x / s.z, py = s.y / s.z;
+            if (s.z < 0.08f || px < -1.3f || px > 1.3f || py < -1.3f || py > 1.3f) {
+                s = spawnStar(false);
+            }
+        }
+    }
+
+    // Point groups drawn with separate brightness/size uniforms (the shared
+    // waveform program has per-draw, not per-vertex, size/brightness).
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUseProgram(waveformProgram_);
+    glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
+    glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(waveVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    auto drawPts = [&](const std::vector<float>& pts, float brightness, float pointSize) {
+        size_t drawCount = std::min(pts.size() / 3, waveCapacity_);
+        if (drawCount == 0) return;
+        glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), brightness);
+        glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"), pointSize);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(drawCount * 3 * sizeof(float)),
+                        pts.data());
+        glDrawArrays(GL_POINTS, 0, static_cast<int>(drawCount));
+    };
+    float basePointSize = std::max(2.f, static_cast<float>(internalH_) / 180.f);
+
+    // Main bright group: bursts + chasers + comet heads, as (x, y, t) with t
+    // picking the palette color.
     std::vector<float> pts;
-    pts.reserve((burstPool_.size() + 64) * 3);
+    pts.reserve((burstPool_.size() + comets_.size() * 2 + 64) * 3);
     for (const auto& bp : burstPool_) {
         pts.push_back(bp.x);
         pts.push_back(bp.y);
@@ -589,27 +681,65 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
             pts.push_back(static_cast<float>(i) / static_cast<float>(n));
         }
     }
-    if (pts.empty()) return;
+    if (params.cometsEnabled) {
+        for (const auto& c : comets_) {
+            // Two stacked points double the head's additive brightness so it
+            // reads hotter than its own trail.
+            for (int k = 0; k < 2; ++k) {
+                pts.push_back(c.x);
+                pts.push_back(c.y);
+                pts.push_back(c.hue);
+            }
+        }
+    }
+    drawPts(pts, 1.f, basePointSize);
 
-    // No fade-out needed: the warp feedback decays the trails on its own.
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glUseProgram(waveformProgram_);
-    glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
-    glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
-    glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), 1.f);
-    glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"),
-                std::max(2.f, static_cast<float>(internalH_) / 180.f));
-#if GEISS4PI_GL_CORE
-    glBindVertexArray(waveVao_);
-#endif
-    glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    size_t maxVerts = waveCapacity_;
-    size_t drawCount = std::min(pts.size() / 3, maxVerts);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(drawCount * 3 * sizeof(float)), pts.data());
-    glDrawArrays(GL_POINTS, 0, static_cast<int>(drawCount));
+    // Starfield in three depth bands: nearer stars bigger and brighter --
+    // per-draw uniforms are the only size/brightness lever we have.
+    if (params.starfieldEnabled && !stars_.empty()) {
+        // (farPts/nearPts, not far/near: those are macros on Windows.)
+        std::vector<float> farPts, midPts, nearPts;
+        for (size_t i = 0; i < stars_.size(); ++i) {
+            Star& s = stars_[i];
+            float px = (s.x / s.z) * aspect;
+            float py = s.y / s.z;
+            float hue = static_cast<float>(i) / static_cast<float>(stars_.size());
+            std::vector<float>& band = s.z > 0.6f ? farPts : (s.z > 0.3f ? midPts : nearPts);
+            // Three points bridging last frame's position keep fast stars a
+            // continuous streak.
+            for (int k = 0; k < 3; ++k) {
+                float f = static_cast<float>(k) / 2.f;
+                band.push_back(s.prevPx + (px - s.prevPx) * f);
+                band.push_back(s.prevPy + (py - s.prevPy) * f);
+                band.push_back(hue);
+            }
+            s.prevPx = px;
+            s.prevPy = py;
+        }
+        drawPts(farPts, 0.55f, std::max(1.f, basePointSize * 0.5f));
+        drawPts(midPts, 0.95f, basePointSize);
+        drawPts(nearPts, 1.4f, basePointSize * 1.8f);
+    }
+
+    // Grid stamp: a dim lattice drawn for ONE frame every interval; from then
+    // on it only lives in the feedback texture, where the warp's turbulence
+    // pulls it apart like smoke -- the original Geiss's dissolving dot grids.
+    if (params.gridEnabled && time - lastGridStamp_ >= std::max(1.f, params.gridIntervalS)) {
+        lastGridStamp_ = time;
+        int n = std::clamp(params.gridSize, 4, 36);
+        float jx = (frand() - 0.5f) * 0.08f, jy = (frand() - 0.5f) * 0.08f;
+        float hue = std::fmod(time * 0.03f, 1.f);
+        std::vector<float> grid;
+        grid.reserve(static_cast<size_t>(n) * n * 3);
+        for (int gy = 0; gy < n; ++gy) {
+            for (int gx = 0; gx < n; ++gx) {
+                grid.push_back(((gx + 0.5f) / n * 2.f - 1.f) * 0.94f + jx);
+                grid.push_back(((gy + 0.5f) / n * 2.f - 1.f) * 0.94f + jy);
+                grid.push_back(hue);
+            }
+        }
+        drawPts(grid, 0.4f, std::max(2.f, basePointSize * 0.75f));
+    }
 #if GEISS4PI_GL_CORE
     glBindVertexArray(0);
 #endif

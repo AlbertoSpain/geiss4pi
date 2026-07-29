@@ -84,6 +84,24 @@ Preset Preset::loadFromFile(const std::string& path) {
             p.overlays.chasers.count = getOr(c, "count", p.overlays.chasers.count);
             p.overlays.chasers.radius = getOr(c, "radius", p.overlays.chasers.radius);
         }
+        if (ov.contains("comets")) {
+            const auto& c = ov.at("comets");
+            p.overlays.comets.enabled = getOr(c, "enabled", p.overlays.comets.enabled);
+            p.overlays.comets.count = getOr(c, "count", p.overlays.comets.count);
+            p.overlays.comets.speed = getOr(c, "speed", p.overlays.comets.speed);
+        }
+        if (ov.contains("grid")) {
+            const auto& g = ov.at("grid");
+            p.overlays.grid.enabled = getOr(g, "enabled", p.overlays.grid.enabled);
+            p.overlays.grid.size = getOr(g, "size", p.overlays.grid.size);
+            p.overlays.grid.intervalS = getOr(g, "interval_s", p.overlays.grid.intervalS);
+        }
+        if (ov.contains("starfield")) {
+            const auto& s = ov.at("starfield");
+            p.overlays.starfield.enabled = getOr(s, "enabled", p.overlays.starfield.enabled);
+            p.overlays.starfield.count = getOr(s, "count", p.overlays.starfield.count);
+            p.overlays.starfield.speed = getOr(s, "speed", p.overlays.starfield.speed);
+        }
     }
 
     if (j.contains("per_frame")) {

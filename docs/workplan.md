@@ -359,6 +359,38 @@ field, 05 breathing tunnel rotation/swirl, 09 quiet-passage flash boost), plus
 06/07 per-frame modulation. Remaining: brand-new presets / second bank,
 pending on-device taste iteration with real music.
 
+## A7.5 — Event overlays: comets, smoke grids, starfield journeys
+
+Feedback after A7.1–A7.4 on hardware: "better, but still poor — in the original
+Geiss *more things happened*: missiles flying, dot grids dissolving like smoke,
+and I loved when it felt like a journey with depth was starting." Smooth
+modulation alone doesn't read as richness; the missing ingredient is **discrete
+events** and **depth**. Three new overlay types (schema v5, `"overlays"` block),
+all drawn as additive GL_POINTS into the feedback FBO so the warp gives them
+trails for free — zero new shader work, GLES2-safe:
+
+- **comets** (`count`, `speed`): bright heads cruising on gently curving paths
+  (per-comet heading drift), speed breathing with `energy`; respawn from a
+  random edge aimed at the interior when they leave. The "missiles".
+- **grid** (`size`, `interval_s`): a dim `size`×`size` dot lattice stamped for
+  exactly *one* frame every `interval_s`; afterwards it exists only in the
+  feedback texture, where the warp's turbulence pulls it apart like smoke.
+- **starfield** (`count`, `speed`): perspective fly-through. Stars advance with
+  `z -= speed·dt·z` (constant angular speed — distant stars crawl, near ones
+  rush), drawn in three depth bands (near = bigger/brighter) with 3 interpolated
+  points bridging last frame's projection so streaks are continuous; speed
+  scales with `energy` and beat kicks. The "journey with depth".
+
+Presets 4 and 8 were rejected outright ("no me gustan nada") and replaced:
+4 Plasma Dream → **Deep Voyage** (starfield 130 + 2 comets over a slow outward
+ocean warp), 8 Analyzer → **Smoke Grid** (26×26 lattice every 5 s over an
+upward-drifting per-vertex smoke field). Plasma and spectrum effects remain
+reachable via the E key.
+
+**Acceptance**: both selftests PASS; macOS screenshots show continuous star
+streaks (Deep Voyage) and a lattice mid-dissolve (Smoke Grid); final judge is
+Alberto's on-device test. **Status: implemented, pending hardware test.**
+
 ---
 
 # Line B — Desktop app: Windows & macOS system-audio visualizer

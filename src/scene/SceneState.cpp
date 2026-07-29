@@ -210,6 +210,15 @@ void SceneState::update(float dt, const MusicalState& music) {
     params_.chasersEnabled = to.overlays.chasers.enabled;
     params_.chaserCount = to.overlays.chasers.count;
     params_.chaserRadius = lerp(from.overlays.chasers.radius, to.overlays.chasers.radius, t);
+    params_.cometsEnabled = to.overlays.comets.enabled;
+    params_.cometCount = to.overlays.comets.count;
+    params_.cometSpeed = lerp(from.overlays.comets.speed, to.overlays.comets.speed, t);
+    params_.gridEnabled = to.overlays.grid.enabled;
+    params_.gridSize = to.overlays.grid.size;
+    params_.gridIntervalS = lerp(from.overlays.grid.intervalS, to.overlays.grid.intervalS, t);
+    params_.starfieldEnabled = to.overlays.starfield.enabled;
+    params_.starCount = to.overlays.starfield.count;
+    params_.starSpeed = lerp(from.overlays.starfield.speed, to.overlays.starfield.speed, t);
 
     params_.bass = music.bass;
     params_.mid = music.mid;

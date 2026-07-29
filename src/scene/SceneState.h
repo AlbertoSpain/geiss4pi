@@ -39,6 +39,17 @@ struct RenderParams {
     bool chasersEnabled = false;
     int chaserCount = 8;
     float chaserRadius = 0.30f;
+    // v5 event overlays: comets crossing the screen, dot-grid stamps that the
+    // warp dissolves like smoke, and a perspective starfield fly-through.
+    bool cometsEnabled = false;
+    int cometCount = 3;
+    float cometSpeed = 0.25f;
+    bool gridEnabled = false;
+    int gridSize = 24;
+    float gridIntervalS = 6.f;
+    bool starfieldEnabled = false;
+    int starCount = 90;
+    float starSpeed = 0.5f;
 
     // Raw musical features, forwarded so effect shaders can react directly
     // (docs/architecture.md#gfx).

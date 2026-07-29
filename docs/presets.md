@@ -5,7 +5,7 @@ A preset is a JSON file describing a complete visual scene. Presets live in `pre
 and switching between presets interpolates every numeric parameter over a configurable
 transition time.
 
-## Schema (v4)
+## Schema (v5)
 
 ```jsonc
 {
@@ -69,6 +69,21 @@ transition time.
       "enabled": false,             // ring of dots orbiting the screen center
       "count": 8,                   // dots in the ring
       "radius": 0.30                // orbit radius, fraction of half-height
+    },
+    "comets": {                     // v5: bright heads cruising across the screen
+      "enabled": false,
+      "count": 3,                   // comets in flight at once
+      "speed": 0.25                 // cruise speed, clip-units/s
+    },
+    "grid": {                       // v5: dot lattice stamped once per interval,
+      "enabled": false,             // then dissolved into smoke by the warp
+      "size": 24,                   // size x size dots
+      "interval_s": 6.0             // seconds between stamps
+    },
+    "starfield": {                  // v5: perspective fly-through ("journey")
+      "enabled": false,
+      "count": 90,                  // stars in flight
+      "speed": 0.5                  // fly-through speed (depth units/s)
     }
   },
 
@@ -125,6 +140,18 @@ free, which is what makes the original Geiss read as "rich" at negligible cost.
   palette. Particles live 1.2 s; their trails fade via the preset's `feedback`.
 - **chasers**: `count` dots orbit the center at `radius` (breathing up to +35% with
   the mids), completing half a revolution per beat at the detected BPM.
+- **comets** (v5): `count` bright heads cruising across the screen on gently curving
+  paths (speed breathes with `energy`); the warp draws their tails. When one leaves
+  the screen a new one enters from a random edge — discrete *events*, the original
+  Geiss's "missiles".
+- **grid** (v5): a `size`×`size` lattice of dim dots stamped into the feedback buffer
+  for a single frame every `interval_s`; from then on it only exists as trails, which
+  the warp's turbulence pulls apart like smoke — the original's dissolving dot grids.
+- **starfield** (v5): a perspective fly-through. Stars advance toward the viewer
+  (speed scales with `energy` and kicks on beats), are drawn in three depth bands
+  (nearer = bigger and brighter) with short interpolated streaks, and respawn deep
+  when they fly past — the "journey" look, especially over an outward warp
+  (`zoom` < 1) that stretches the streaks.
 
 During preset transitions, `speed`/`radius` interpolate; `enabled`/`count` switch to
 the target preset's values immediately.
@@ -218,11 +245,11 @@ makes the 1-9 key order deterministic and intentional everywhere.
 | 1 | Nebula | warp_feedback | slow outward drift, fire palette, soft flashes |
 | 2 | Vortex | warp_feedback | strong swirl, rainbow cycling, kaleidoscope |
 | 3 | Liquid | warp_feedback | heavy wobble, low rotation, aurora palette |
-| 4 | Plasma Dream | plasma | layered procedural noise, aurora palette |
+| 4 | Deep Voyage | warp_feedback | starfield fly-through + comets, ocean palette |
 | 5 | Tunnel | warp_feedback | inward zoom, strong rotation, ocean palette |
 | 6 | Warp Core | tunnel | log-polar tunnel with scrolling depth bands |
 | 7 | Photon Storm | particles | audio-reactive particle field, rainbow cycling |
-| 8 | Analyzer | spectrum | FFT bins as a radial spectrum |
+| 8 | Smoke Grid | warp_feedback | dot lattices dissolving into rising smoke |
 | 9 | Strobe | warp_feedback | short trails, hard beat flashes, mono palette |
 
 `Space` picks a random preset; `E` cycles the effect type live (independent of the

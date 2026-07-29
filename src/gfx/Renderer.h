@@ -105,6 +105,28 @@ private:
     float lastOverlayTime_ = -1.f;
     float lastBurstSpawn_ = -1e9f;
 
+    // v5 event overlays (docs/presets.md#overlays). Comets cruise across the
+    // screen on gently curving paths and respawn at an edge when they leave;
+    // stars fly toward the viewer with a perspective projection; the grid has
+    // no per-frame state -- it is stamped into the feedback FBO once per
+    // interval and the warp dissolves it like smoke.
+    struct Comet {
+        float x, y;
+        float heading; // radians
+        float turn;    // heading drift, radians/s
+        float hue;
+    };
+    std::vector<Comet> comets_;
+    struct Star {
+        float x, y, z; // z: 1 = far, ~0 = at the viewer
+        // Last frame's projected position: the draw emits a few points
+        // interpolated from here to the current projection, so fast stars
+        // leave continuous streaks instead of a dotted line.
+        float prevPx, prevPy;
+    };
+    std::vector<Star> stars_;
+    float lastGridStamp_ = -1e9f;
+
     // One fragment program per EffectType, sharing the fullscreen-quad vertex shader.
     unsigned effectPrograms_[static_cast<int>(EffectType::Count)] = {0, 0, 0, 0, 0};
     // warp_feedback variant fed by the warp mesh (adds the interpolated

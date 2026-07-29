@@ -70,6 +70,24 @@ struct Preset {
             int count = 8;        // dots orbiting the center
             float radius = 0.30f; // orbit radius, clip-units (y axis)
         } chasers;
+        // v5 event overlays (docs/presets.md#overlays), the "things keep
+        // happening" layer from the original Geiss: objects that spawn,
+        // traverse and die, rather than parameters that modulate.
+        struct Comets {
+            bool enabled = false;
+            int count = 3;       // comets in flight at once
+            float speed = 0.25f; // cruise speed, clip-units/s
+        } comets;
+        struct Grid {
+            bool enabled = false;
+            int size = 24;          // size x size lattice of dots
+            float intervalS = 6.0f; // seconds between stamps
+        } grid;
+        struct Starfield {
+            bool enabled = false;
+            int count = 90;      // stars in flight
+            float speed = 0.5f;  // fly-through speed (depth units/s)
+        } starfield;
     } overlays;
 
     // Per-frame equations (schema v4, docs/presets.md#per-frame), the
