@@ -43,6 +43,14 @@ LimitMEMLOCK=infinity
 # servicing enough to corrupt/starve the BT link itself, independently of
 # PipeWire scheduling. Three cores are plenty (render + audio + input).
 CPUAffinity=1 2 3
+# Pin the CPU at max clock: the default ondemand governor's frequency
+# transitions stall the cores for a moment each time load swings, which is
+# constant on a renderer that idles between frames -- one more source of
+# audio-deadline jitter. Unlike force_turbo in config.txt this keeps every
+# thermal protection intact (the firmware can still throttle if hot).
+# "+" = run as root despite User=geiss4pi; failure is not fatal (dev boxes
+# without cpufreq, e.g. inside a VM, just skip it).
+ExecStartPre=-+/bin/sh -c 'for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do echo performance > "$g"; done'
 
 [Install]
 WantedBy=multi-user.target
