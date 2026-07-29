@@ -746,7 +746,7 @@ int main(int argc, char** argv) {
                           outputSelected, outputOnChange});
 #endif
     setupSteps.push_back({"Controls",
-                          "1-9 presets, Space random, arrows zoom/rotate, E effect, K mirror, [ ] density.",
+                          "1-0 presets, N/P next/prev, Space random, arrows zoom/rotate, E effect, K mirror.",
                           {},
                           0,
                           nullptr});

@@ -69,6 +69,9 @@ enum class ControlAction {
     SelectPreset7,
     SelectPreset8,
     SelectPreset9,
+    SelectPreset10,
+    NextPreset, // wraps; reaches presets beyond the 10 digit keys
+    PrevPreset,
     RandomPreset,
     ZoomIn,
     ZoomOut,

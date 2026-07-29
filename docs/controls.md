@@ -10,6 +10,8 @@ touching the rest of the system.
 | Key | Action |
 | --- | --- |
 | `1` … `9` | Select preset slot (interpolated transition) |
+| `0` | Select preset 10 |
+| `N` / `P` | Next / previous preset (wraps; reaches presets beyond the digit keys) |
 | `Space` | Random preset |
 | `↑` / `↓` | Zoom bias out / in |
 | `←` / `→` | Rotation bias counter/clockwise |

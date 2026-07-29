@@ -17,6 +17,9 @@ ControlAction mapKey(SDL_Keycode key) {
         case SDLK_7: return ControlAction::SelectPreset7;
         case SDLK_8: return ControlAction::SelectPreset8;
         case SDLK_9: return ControlAction::SelectPreset9;
+        case SDLK_0: return ControlAction::SelectPreset10;
+        case SDLK_n: return ControlAction::NextPreset;
+        case SDLK_p: return ControlAction::PrevPreset;
         case SDLK_SPACE: return ControlAction::RandomPreset;
         case SDLK_UP: return ControlAction::ZoomOut;
         case SDLK_DOWN: return ControlAction::ZoomIn;
@@ -88,6 +91,14 @@ void ControlHandler::handleAction(ControlAction action) {
         case ControlAction::SelectPreset7: scene_.selectPreset(6); break;
         case ControlAction::SelectPreset8: scene_.selectPreset(7); break;
         case ControlAction::SelectPreset9: scene_.selectPreset(8); break;
+        case ControlAction::SelectPreset10: scene_.selectPreset(9); break;
+        case ControlAction::NextPreset:
+            scene_.selectPreset((scene_.activePresetIndex() + 1) % static_cast<int>(scene_.presetCount()));
+            break;
+        case ControlAction::PrevPreset:
+            scene_.selectPreset((scene_.activePresetIndex() + static_cast<int>(scene_.presetCount()) - 1) %
+                                static_cast<int>(scene_.presetCount()));
+            break;
         case ControlAction::RandomPreset: scene_.selectRandomPreset(); break;
         case ControlAction::ZoomOut: scene_.addZoomOffset(-kZoomStep); break;
         case ControlAction::ZoomIn: scene_.addZoomOffset(kZoomStep); break;
