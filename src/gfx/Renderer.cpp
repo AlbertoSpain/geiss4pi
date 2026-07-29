@@ -633,7 +633,9 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         // full instead of arriving as a single wave.
         while (stars_.size() < want) stars_.push_back(spawnStar(true));
         if (stars_.size() > want) stars_.resize(want);
-        float speed = params.starSpeed * (0.4f + 0.6f * params.energy + 0.5f * params.beatImpulse);
+        // Baseline high enough that the journey clearly advances even in
+        // quiet passages; energy/beats push it toward light-speed.
+        float speed = params.starSpeed * (0.55f + 0.7f * params.energy + 0.5f * params.beatImpulse);
         for (auto& s : stars_) {
             s.z -= speed * dt * s.z; // constant perceived (angular) speed
             float px = s.x / s.z, py = s.y / s.z;

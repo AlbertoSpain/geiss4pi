@@ -4,12 +4,15 @@
   "effect": "warp_feedback",
   "density": 0.3,
   "mirror": "off",
-  "warp": { "zoom": 0.985, "rotate": 0.01, "swirl": 0.3, "wobble": 0.1, "wobble_speed": 1.0 },
+  "warp": {"zoom": 0.985, "rotate": 0.01, "swirl": 0.3, "wobble": 0.1, "wobble_speed": 1.0},
   "feedback": 0.93,
-  "waveform": { "mode": "line", "amplitude": 0.5, "thickness": 2.0, "brightness": 1.2 },
-  "palette": { "name": "mono", "cycle_speed": 0.0 },
-  "beat": { "flash": 0.3, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 8.0 },
-  "audio_mod": { "bass_to_zoom": 0.0, "treble_to_brightness": 0.5 },
+  "waveform": {"mode": "line", "amplitude": 0.5, "thickness": 2.0, "brightness": 1.2},
+  "palette": {"name": "mono", "cycle_speed": 0.0},
+  "beat": {"flash": 0.3, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 8.0},
+  "audio_mod": {"bass_to_zoom": 0.0, "treble_to_brightness": 0.5},
+  "overlays": {
+    "starfield": {"enabled": true, "count": 100, "speed": 0.9}
+  },
   "per_frame": {
     "flash": "base * (1.4 - 0.8 * energy)"
   },

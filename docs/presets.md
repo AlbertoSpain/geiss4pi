@@ -247,6 +247,11 @@ because loading order previously depended on filesystem directory-iteration orde
 which is undefined and differed between macOS and the real Pi — the numeric prefix
 makes the 1-9 key order deterministic and intentional everywhere.
 
+Every built-in preset enables the starfield fly-through (counts/speeds tuned per
+character): star positions live in the renderer, not the preset, so switching
+presets never resets the field — the space journey continues seamlessly across
+the whole set.
+
 | Slot | Name | Effect | Character |
 | --- | --- | --- | --- |
 | 1 | Nebula | warp_feedback | slow outward drift, fire palette, soft flashes |

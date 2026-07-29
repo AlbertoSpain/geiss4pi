@@ -4,14 +4,15 @@
   "effect": "warp_feedback",
   "density": 0.55,
   "mirror": "off",
-  "warp": { "zoom": 0.997, "rotate": 0.0, "swirl": 0.05, "wobble": 0.45, "wobble_speed": 0.8 },
+  "warp": {"zoom": 0.997, "rotate": 0.0, "swirl": 0.05, "wobble": 0.45, "wobble_speed": 0.8},
   "feedback": 0.982,
-  "waveform": { "mode": "dots", "amplitude": 0.3, "thickness": 2.5, "brightness": 0.7 },
-  "palette": { "name": "aurora", "cycle_speed": 0.06 },
-  "beat": { "flash": 0.03, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 4.0 },
-  "audio_mod": { "bass_to_zoom": 0.0, "treble_to_brightness": 0.4 },
+  "waveform": {"mode": "dots", "amplitude": 0.3, "thickness": 2.5, "brightness": 0.7},
+  "palette": {"name": "aurora", "cycle_speed": 0.06},
+  "beat": {"flash": 0.03, "zoom_kick": 0.0, "rotate_kick": 0.0, "decay": 4.0},
+  "audio_mod": {"bass_to_zoom": 0.0, "treble_to_brightness": 0.4},
   "overlays": {
-    "grid": { "enabled": true, "size": 26, "interval_s": 5.0 }
+    "grid": {"enabled": true, "size": 26, "interval_s": 5.0},
+    "starfield": {"enabled": true, "count": 80, "speed": 0.6}
   },
   "per_vertex": {
     "dx": "0.005 * sin(y * 7 + time * 0.4) * (0.4 + 0.8 * mid)",
