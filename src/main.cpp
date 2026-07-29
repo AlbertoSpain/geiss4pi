@@ -274,6 +274,17 @@ int main(int argc, char** argv) {
         setenv("SDL_VIDEODRIVER", "kmsdrm", 0);
     }
     if (getpriority(PRIO_PROCESS, 0) < 10) setpriority(PRIO_PROCESS, 0, 10);
+    //  - libpulse (pactl: output routing, volume) and libpipewire (capture)
+    //    both locate the session daemon via $XDG_RUNTIME_DIR, which a systemd
+    //    *system* service (User=geiss4pi) does not get set -- without it every
+    //    pactl call fails with "not available" and the capture stream cannot
+    //    connect. The lingering user session's runtime dir is always
+    //    /run/user/<uid>.
+    if (!std::getenv("XDG_RUNTIME_DIR")) {
+        char runtimeDir[64];
+        std::snprintf(runtimeDir, sizeof(runtimeDir), "/run/user/%u", getuid());
+        setenv("XDG_RUNTIME_DIR", runtimeDir, 0);
+    }
 #endif
 
     std::string configPath = Config::defaultPath();
