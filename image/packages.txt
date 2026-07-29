@@ -6,6 +6,11 @@ pipewire
 pipewire-pulse
 wireplumber
 libpipewire-0.3-0
+# Grants PipeWire's audio threads realtime scheduling. Without it, the
+# renderer saturating the Pi 3B+ starved the Bluetooth audio stream until
+# A2DP disconnected (confirmed on hardware: music only held with the
+# visualizer stopped).
+rtkit
 # PipeWire's Bluetooth plugin: without it there is NO A2DP profile, so phones
 # pair fine but the audio connection is refused (seen on real Pi 3B+).
 libspa-0.2-bluetooth

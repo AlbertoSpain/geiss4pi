@@ -18,6 +18,12 @@ Environment=SDL_VIDEODRIVER=kmsdrm
 ExecStart=/opt/geiss4pi/geiss4pi
 Restart=always
 RestartSec=2
+# Audio must always win over visuals: on a real Pi 3B+ the renderer at full
+# tilt starved PipeWire's Bluetooth stream enough to drop A2DP entirely
+# (music resumed on the phone's own speaker). rtkit (see packages.txt)
+# gives PipeWire realtime threads; deprioritizing the visualizer covers the
+# non-RT remainder. A dropped frame is invisible next to dropped audio.
+Nice=10
 
 [Install]
 WantedBy=multi-user.target
