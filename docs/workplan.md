@@ -400,6 +400,34 @@ reachable via the E key.
 streaks (Deep Voyage) and a lattice mid-dissolve (Smoke Grid); final judge is
 Alberto's on-device test. **Status: implemented, pending hardware test.**
 
+## A7.6 — Universal journey: every effect advances, the past dissolves as smoke
+
+Taste feedback: the journey feel (advancing forward, what's behind boiling
+away like smoke) should happen in *every* effect, the center should wander,
+and the waveform should visibly move with the music ("at screen scale there's
+too little undulation").
+
+- **Shared `journeyUv()` resample** (`src/gfx/Shaders.h`, kJourneyFn): all five
+  effects now sample their previous frame through the same transform — a
+  slowly wandering center (two-tone Lissajous, incommensurate frequencies),
+  the preset's `zoom`/`rotate` as gentle forward advance, and smoke turbulence
+  scaled by `wobble` and treble. Before this, particles/plasma/tunnel/spectrum
+  decayed their trails *in place* (no motion, no dissolve). The warp effect
+  layers its richer swirl/wobble field on the same `journeyCenter()`, so
+  switching effects never jumps.
+- **Wider center wander**: the Lissajous gained a second, slower harmonic
+  (±9% of the screen combined vs ±6% before) so the drift is felt, not just
+  measurable.
+- **Global wave↔music coupling** (`SceneState.cpp`): waveform amplitude is
+  multiplied by `0.6 + energy + 0.3·beat` — quiet passages ~0.6x, loud ~1.6x
+  with a push on beats. Per-frame `wave_amplitude` equations can still
+  override per preset.
+- Presets 06 (tunnel) / 07 (particles) tuned to ride the journey: outward
+  zoom (0.993/0.991), turbulence wobble (0.25/0.3), `bass_to_zoom` 0.15.
+
+**Status: implemented, verified on macOS (selftests + screenshot), pending
+hardware taste test.**
+
 ---
 
 # Line B — Desktop app: Windows & macOS system-audio visualizer

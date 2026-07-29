@@ -118,12 +118,19 @@ values shown for `Nebula` above, except modulations which default to 0).
 - **mirror**: `horizontal` folds the UV across the vertical axis; `kaleidoscope` folds
   it into an 8-way radial symmetry. Applied before the effect samples/computes anything,
   so it composes with every effect type.
-- **warp.zoom** is the heart of the Geiss look (used directly by `warp_feedback`, and as
-  the sampling zoom for `tunnel`'s feedback trail). Values slightly below 1.0 make drawn
-  material expand outward and dissolve; slightly above 1.0 create tunnels that swallow
-  the waveform. Combined with `rotate` and `swirl` this produces spirals and vortices.
+- **warp.zoom** is the heart of the Geiss look. Since A7.6 *every* effect resamples its
+  trail through the shared "journey" transform: previous frames are re-read rotated by
+  `rotate` and scaled by `zoom` around a slowly wandering center, with a smoke-like
+  turbulence proportional to `wobble` and the treble band. Values slightly below 1.0 make
+  drawn material expand outward and dissolve; slightly above 1.0 create tunnels that
+  swallow the waveform. Combined with `rotate` and `swirl` this produces spirals and
+  vortices. (`warp_feedback` layers its extra swirl/wobble field on the same center, so
+  switching effects never jumps.)
 - **feedback** controls trail persistence. 0.90 = short ghosting; 0.99 = long trails
   (beware of saturation — the engine clamps accumulated brightness).
+- **waveform.amplitude** is additionally scaled by the music globally (quiet ~0.6x,
+  loud ~1.6x, extra push on beats) so waves visibly swell with the track. A preset that
+  wants a different response can override it with a per-frame `wave_amplitude` equation.
 - **beat.\*** parameters are *impulses*: applied on beat detection, decayed exponentially
   by `decay`. This is what makes visuals "hit" with the music.
 - **audio_mod.\*** are continuous modulations from the smoothed `MusicalState` features.

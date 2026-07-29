@@ -105,6 +105,30 @@ vec2 turbulenceUv(vec2 p, float t) {
 }
 )GLSL";
 
+// Shared "journey" resample of the previous frame: a slowly wandering warp
+// center (two-tone Lissajous, incommensurate frequencies -- like the original
+// Geiss's drifting field centers), the preset's zoom/rotate as a gentle
+// forward advance, and smoke turbulence so what's left behind boils apart
+// instead of fading in place. EVERY effect samples its trails through this
+// (the warp effect layers its richer swirl/wobble field on the same center,
+// so switching effects never jumps). Requires kHashFn + kNoiseFn and the
+// shared effect uniforms before it in the concatenation.
+inline const char* kJourneyFn = R"GLSL(
+vec2 journeyCenter(float t) {
+    return vec2(0.5) + vec2(sin(t * 0.13) + 0.5 * sin(t * 0.047),
+                            cos(t * 0.17) + 0.5 * cos(t * 0.059)) * 0.06;
+}
+vec2 journeyUv(vec2 uv, float t) {
+    vec2 center = journeyCenter(t);
+    vec2 c = uv - center;
+    float r = max(length(c), 0.0001);
+    float a = atan(c.y, c.x) + rotate;
+    vec2 warped = vec2(cos(a), sin(a)) * (r * zoom) + center;
+    warped += turbulenceUv(uv * 4.0, t) * (0.008 + wobble * 0.025) * (0.5 + treble * 0.7);
+    return warped;
+}
+)GLSL";
+
 // ---------------------------------------------------------------------------
 // Fullscreen quad vertex shader (used by every fragment shader below)
 // ---------------------------------------------------------------------------
@@ -302,13 +326,12 @@ varying vec2 vUv;
 // ---------------------------------------------------------------------------
 // Effect 0: warp_feedback -- Geiss-style polar warp + feedback trails.
 // ---------------------------------------------------------------------------
-inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + R"GLSL(
+inline const std::string kWarpFeedbackFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    // Slowly wandering warp center (Lissajous, incommensurate frequencies):
-    // with no stationary fixed point, trails can't accumulate into a knot.
-    // The original Geiss's varied/drifting field centers behaved like this.
-    vec2 center = vec2(0.5) + vec2(sin(time * 0.13), cos(time * 0.17)) * 0.06;
+    // Wandering warp center (see kJourneyFn): with no stationary fixed
+    // point, trails can't accumulate into a knot.
+    vec2 center = journeyCenter(time);
     vec2 c = uv - center;
     float r = length(c);
     float ang = atan(c.y, c.x);
@@ -333,13 +356,12 @@ void main() {
 }
 )GLSL";
 
-inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + R"GLSL(
+inline const std::string kWarpFeedbackFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    // Slowly wandering warp center (Lissajous, incommensurate frequencies):
-    // with no stationary fixed point, trails can't accumulate into a knot.
-    // The original Geiss's varied/drifting field centers behaved like this.
-    vec2 center = vec2(0.5) + vec2(sin(time * 0.13), cos(time * 0.17)) * 0.06;
+    // Wandering warp center (see kJourneyFn): with no stationary fixed
+    // point, trails can't accumulate into a knot.
+    vec2 center = journeyCenter(time);
     vec2 c = uv - center;
     float r = length(c);
     float ang = atan(c.y, c.x);
@@ -369,10 +391,10 @@ void main() {
 // layers; `density` scales particle count/size, not the loop trip count, so
 // the loop bound stays a compile-time constant everywhere, incl. old GLES2).
 // ---------------------------------------------------------------------------
-inline const std::string kParticlesFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kParticlesFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec3 prevCol = decayColor(texture(prevTex, uv).rgb, feedback);
+    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 glowSum = vec3(0.0);
     float cellBase = mix(4.0, 22.0, density);
     // Four layers (instead of 3) for richer particle field depth
@@ -395,10 +417,10 @@ void main() {
 }
 )GLSL";
 
-inline const std::string kParticlesFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kParticlesFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec3 prevCol = decayColor(texture2D(prevTex, uv).rgb, feedback);
+    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 glowSum = vec3(0.0);
     float cellBase = mix(4.0, 22.0, density);
     // Four layers (instead of 3) for richer particle field depth
@@ -424,7 +446,7 @@ void main() {
 // ---------------------------------------------------------------------------
 // Effect 2: plasma -- layered procedural noise fields modulated by audio bands.
 // ---------------------------------------------------------------------------
-inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     float freqScale = mix(2.0, 10.0, density);
@@ -437,12 +459,12 @@ void main() {
     v += 0.4 * sin((uv.x * freqScale * 2.5 + uv.y * freqScale * 1.7) + time * 1.1 + energy * 2.0);
     float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
-    vec3 prevCol = decayColor(texture(prevTex, uv).rgb, feedback * 0.9);
+    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback * 0.9);
     fragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
 }
 )GLSL";
 
-inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     float freqScale = mix(2.0, 10.0, density);
@@ -455,7 +477,7 @@ void main() {
     v += 0.4 * sin((uv.x * freqScale * 2.5 + uv.y * freqScale * 1.7) + time * 1.1 + energy * 2.0);
     float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
-    vec3 prevCol = decayColor(texture2D(prevTex, uv).rgb, feedback * 0.9);
+    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback * 0.9);
     gl_FragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
 }
 )GLSL";
@@ -463,7 +485,7 @@ void main() {
 // ---------------------------------------------------------------------------
 // Effect 3: tunnel -- log-polar "infinite tunnel" with scrolling depth bands.
 // ---------------------------------------------------------------------------
-inline const std::string kTunnelFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kTunnelFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -473,14 +495,13 @@ void main() {
     float freq = mix(2.0, 10.0, density);
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
-    vec2 warped = vec2(cos(ang + rotate), sin(ang + rotate)) * (r * zoom) + vec2(0.5);
-    vec3 prevCol = decayColor(texture(prevTex, warped).rgb, feedback);
+    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
     fragColor = vec4(col, 1.0);
 }
 )GLSL";
 
-inline const std::string kTunnelFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kTunnelFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -490,8 +511,7 @@ void main() {
     float freq = mix(2.0, 10.0, density);
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
-    vec2 warped = vec2(cos(ang + rotate), sin(ang + rotate)) * (r * zoom) + vec2(0.5);
-    vec3 prevCol = decayColor(texture2D(prevTex, warped).rgb, feedback);
+    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
     gl_FragColor = vec4(col, 1.0);
 }
@@ -502,7 +522,7 @@ void main() {
 // from a small 1D-ish texture (dynamic-index-safe on every GLES2 driver,
 // unlike indexing a uniform float array with a non-constant expression).
 // ---------------------------------------------------------------------------
-inline const std::string kSpectrumFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kSpectrumFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -513,12 +533,12 @@ void main() {
     float barLen = mix(0.15, 0.48, density) * mag;
     float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
     vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
-    vec3 prevCol = decayColor(texture(prevTex, uv).rgb, feedback * 0.8);
+    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback * 0.8);
     fragColor = vec4(max(col, prevCol), 1.0);
 }
 )GLSL";
 
-inline const std::string kSpectrumFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kDecayFn + kPaletteFn + R"GLSL(
+inline const std::string kSpectrumFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec2 c = uv - vec2(0.5);
@@ -529,7 +549,7 @@ void main() {
     float barLen = mix(0.15, 0.48, density) * mag;
     float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
     vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
-    vec3 prevCol = decayColor(texture2D(prevTex, uv).rgb, feedback * 0.8);
+    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback * 0.8);
     gl_FragColor = vec4(max(col, prevCol), 1.0);
 }
 )GLSL";

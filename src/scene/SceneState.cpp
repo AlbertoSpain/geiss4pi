@@ -152,6 +152,12 @@ void SceneState::update(float dt, const MusicalState& music) {
     float feedback = eq(from.perFrame.feedback, from.feedback, to.perFrame.feedback, to.feedback);
     float amplitude = eq(from.perFrame.waveAmplitude, from.waveform.amplitude,
                          to.perFrame.waveAmplitude, to.waveform.amplitude);
+    // The wave reads too flat at screen scale: couple its excursion to the
+    // music globally (quiet ~0.6x, loud ~1.6x, extra push on beats) so every
+    // preset's wave visibly swells with the music without re-tuning them all.
+    // Presets that want a different response can still override via the
+    // per-frame wave_amplitude equation.
+    amplitude *= 0.6f + 1.0f * music.energy + 0.3f * beatImpulse_;
     float thickness = lerp(from.waveform.thickness, to.waveform.thickness, t);
     float brightness = eq(from.perFrame.waveBrightness, from.waveform.brightness,
                           to.perFrame.waveBrightness, to.waveform.brightness);
