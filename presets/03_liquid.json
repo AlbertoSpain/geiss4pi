@@ -4,7 +4,7 @@
   "effect": "warp_feedback",
   "density": 0.6,
   "mirror": "off",
-  "warp": {"zoom": 0.998, "rotate": 0.001, "swirl": 0.02, "wobble": 0.6, "wobble_speed": 1.2},
+  "warp": {"zoom": 0.994, "rotate": 0.001, "swirl": 0.02, "wobble": 0.6, "wobble_speed": 1.2},
   "feedback": 0.985,
   "waveform": {"mode": "line", "amplitude": 0.4, "thickness": 3.0, "brightness": 0.9, "scale": 0.65},
   "palette": {"name": "aurora", "cycle_speed": 0.04},
