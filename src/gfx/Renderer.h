@@ -50,7 +50,7 @@ private:
         int prevTex = -1, spectrumTex = -1, time = -1, zoom = -1, rotate = -1, swirl = -1,
             wobble = -1, wobbleSpeed = -1, feedback = -1, density = -1, mirrorMode = -1,
             paletteIndex = -1, paletteCyclePhase = -1, bass = -1, mid = -1, treble = -1,
-            energy = -1, beatImpulse = -1, journeyCtr = -1;
+            energy = -1, beatImpulse = -1, journeyCtr = -1, fbDitherLsb = -1, fbQuantEmu = -1;
     };
     struct WaveUniforms {
         int paletteIndex = -1, paletteCyclePhase = -1, brightness = -1, pointSize = -1;

@@ -29,9 +29,20 @@ constexpr int kMeshVertsY = kMeshQuadsY + 1;
 // at runtime.
 #if GEISS4PI_GL_CORE
 constexpr GLenum kFboInternalFormat = GL_RGBA8; // desktop core: sized internal format
+constexpr GLenum kFboFormat = GL_RGBA;
+constexpr GLenum kFboType = GL_UNSIGNED_BYTE;
 constexpr GLenum kSpectrumFormat = GL_RED;      // GL_LUMINANCE was removed from core
 #else
-constexpr GLenum kFboInternalFormat = GL_RGBA;  // GLES2 core: format == internalformat
+// RGB565 on the Pi: half the SDRAM traffic of RGBA8888 through the feedback
+// loop, the busiest read+write path -- the GPU and CPU share one memory bus
+// and the loser of that contention is the Bluetooth audio chain (see
+// image/README.md#troubleshooting). Guaranteed color-renderable in GLES2.
+// Destination alpha is never used (all blending here is GL_ONE/GL_ONE), and
+// decayColor() dithers +-0.5 LSB so trails still decay to true black through
+// the coarser quantization (Shaders.h kDecayFn).
+constexpr GLenum kFboInternalFormat = GL_RGB;   // GLES2 core: format == internalformat
+constexpr GLenum kFboFormat = GL_RGB;
+constexpr GLenum kFboType = GL_UNSIGNED_SHORT_5_6_5;
 constexpr GLenum kSpectrumFormat = GL_LUMINANCE; // GLES2 core has no GL_RED
 #endif
 } // namespace
@@ -82,7 +93,7 @@ void Renderer::createFbo(unsigned& fbo, unsigned& tex, int w, int h) {
 
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, w, h, 0, kFboFormat, kFboType, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -327,6 +338,8 @@ Renderer::EffectUniforms Renderer::cacheEffectUniforms(unsigned program) {
     u.energy = glGetUniformLocation(program, "energy");
     u.beatImpulse = glGetUniformLocation(program, "beatImpulse");
     u.journeyCtr = glGetUniformLocation(program, "journeyCtr");
+    u.fbDitherLsb = glGetUniformLocation(program, "fbDitherLsb");
+    u.fbQuantEmu = glGetUniformLocation(program, "fbQuantEmu");
     return u;
 }
 
@@ -355,6 +368,22 @@ void Renderer::setEffectUniforms(const EffectUniforms& u, const RenderParams& p,
     float ctrX = 0.5f + (std::sin(time * 0.13f) + 0.5f * std::sin(time * 0.047f)) * 0.06f;
     float ctrY = 0.5f + (std::cos(time * 0.17f) + 0.5f * std::cos(time * 0.059f)) * 0.06f;
     glUniform2f(u.journeyCtr, ctrX, ctrY);
+#if GEISS4PI_GL_CORE
+    // FBOs are RGBA8 here; dither off. GEISS4PI_DITHER565=1 previews the
+    // Pi's RGB565 storage (banding + noise) for --screenshot verification.
+    static const bool emu565 = std::getenv("GEISS4PI_DITHER565") != nullptr;
+    if (emu565) {
+        glUniform3f(u.fbDitherLsb, 1.f / 31.f, 1.f / 63.f, 1.f / 31.f);
+        glUniform1f(u.fbQuantEmu, 1.f);
+    } else {
+        glUniform3f(u.fbDitherLsb, 0.f, 0.f, 0.f);
+        glUniform1f(u.fbQuantEmu, 0.f);
+    }
+#else
+    // RGB565 FBOs (see kFboType): the hardware write quantizes, no emulation.
+    glUniform3f(u.fbDitherLsb, 1.f / 31.f, 1.f / 63.f, 1.f / 31.f);
+    glUniform1f(u.fbQuantEmu, 0.f);
+#endif
 }
 
 void Renderer::renderFrame(const RenderParams& params, const std::vector<float>& waveform,

@@ -79,9 +79,32 @@ float hash21(vec2 p) {
 // in an 8-bit target never reaches black (round(v*fb)==v for small v), which
 // freezes trails into a permanent dim wash. Subtracting ~1 LSB per frame
 // guarantees full decay to 0 within a few seconds.
+//
+// fbDitherLsb (0 = off): per-channel LSB of the feedback FBO's storage. The
+// Pi renders into RGB565 FBOs (half the SDRAM traffic of RGBA8888, see
+// Renderer.cpp), where a quantization step is 8x the subtractive floor, so
+// decay alone can never cross one. Adding +-0.5 LSB of per-frame noise makes
+// the hardware's round-to-nearest write go up/down stochastically: the
+// expected value keeps decaying multiplicatively through the coarse grid,
+// true black stays black (the noise alone never reaches the half-LSB
+// rounding threshold), and the same noise breaks up banding on smooth glows
+// -- the original Geiss ran 16-bit framebuffers with dither for the same
+// reasons. fbQuantEmu additionally snaps the shader output to the 565 grid:
+// dev-only (desktop), so macOS screenshots preview the Pi's real
+// banding+noise on an RGBA8 FBO (GEISS4PI_DITHER565=1).
 inline const char* kDecayFn = R"GLSL(
+uniform vec3 fbDitherLsb;
+uniform float fbQuantEmu;
 vec3 decayColor(vec3 c, float fb) {
-    return max(c * fb - vec3(1.0 / 255.0), vec3(0.0));
+    vec3 v = max(c * fb - vec3(1.0 / 255.0), vec3(0.0));
+    if (fbDitherLsb.g > 0.0) {
+        float n = hash21(gl_FragCoord.xy + fract(time * vec2(0.7131, 0.6491)) * 289.0) - 0.5;
+        v = max(v + n * fbDitherLsb, vec3(0.0));
+        if (fbQuantEmu > 0.5) {
+            v = floor(v / fbDitherLsb + vec3(0.5)) * fbDitherLsb;
+        }
+    }
+    return v;
 }
 )GLSL";
 
