@@ -37,8 +37,13 @@ cmp -s "$REPO/image/pipewire-appliance.conf" \
 systemctl stop geiss4pi.service 2>/dev/null || true
 
 install -d /opt/geiss4pi
-install -m 0755 "$BIN" "$REPO/image/first-boot.sh" "$REPO/image/bt-helper.sh" /opt/geiss4pi/
+install -m 0755 "$BIN" "$REPO/image/first-boot.sh" "$REPO/image/bt-helper.sh" \
+                "$REPO/image/self-update.sh" /opt/geiss4pi/
 install -m 0644 "$REPO/image/bt-agent.py" /opt/geiss4pi/
+# Record which checkout this install came from, so the menu's "Update From
+# Repo" (self-update.sh) updates the same one -- a manual dev checkout at any
+# path works just like the pi-gen image's /opt/geiss4pi-src.
+printf '%s\n' "$REPO" > /opt/geiss4pi/src-path
 rm -rf /opt/geiss4pi/presets
 cp -r "$REPO/presets" /opt/geiss4pi/presets
 chown -R geiss4pi:geiss4pi /opt/geiss4pi

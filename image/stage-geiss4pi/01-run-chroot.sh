@@ -30,6 +30,7 @@ su geiss4pi -c "cmake --build build -j\$(nproc)"
 install -d /opt/geiss4pi
 install -m 0755 build/geiss4pi image/first-boot.sh image/bt-helper.sh image/self-update.sh /opt/geiss4pi/
 install -m 0644 image/bt-agent.py /opt/geiss4pi/
+printf '%s\n' /opt/geiss4pi-src > /opt/geiss4pi/src-path
 cp -r presets /opt/geiss4pi/presets
 chown -R geiss4pi:geiss4pi /opt/geiss4pi /opt/geiss4pi-src
 
