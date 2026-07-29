@@ -43,6 +43,7 @@ Config Config::load(const std::string& path) {
         if (j.contains("director_enabled")) cfg.directorEnabled = j.at("director_enabled").get<bool>();
         if (j.contains("motion_speed")) cfg.motionSpeed = j.at("motion_speed").get<float>();
         if (j.contains("quality")) cfg.quality = j.at("quality").get<std::string>();
+        if (j.contains("max_fps")) cfg.maxFps = j.at("max_fps").get<int>();
         if (j.contains("llm_enabled")) cfg.llmEnabled = j.at("llm_enabled").get<bool>();
         if (j.contains("llm_endpoint")) cfg.llmEndpoint = j.at("llm_endpoint").get<std::string>();
         if (j.contains("llm_api_key")) cfg.llmApiKey = j.at("llm_api_key").get<std::string>();
@@ -60,6 +61,7 @@ bool Config::save(const std::string& path) const {
     j["director_enabled"] = directorEnabled;
     j["motion_speed"] = motionSpeed;
     j["quality"] = quality;
+    j["max_fps"] = maxFps;
     j["llm_enabled"] = llmEnabled;
     j["llm_endpoint"] = llmEndpoint;
     j["llm_api_key"] = llmApiKey;

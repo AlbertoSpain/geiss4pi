@@ -28,6 +28,13 @@ struct Config {
     // CLI flag overrides this for one run.
     std::string quality;
 
+    // Frame-rate cap. 0 = platform default: 30 on the Pi, display rate
+    // (vsync) on desktop. On the 3B+ the GPU and CPU contend for the shared
+    // SDRAM bus, so rendering fewer frames directly frees headroom for the
+    // Bluetooth audio path -- capping at 30 roughly halves the render load
+    // without touching resolution (image/README.md#troubleshooting).
+    int maxFps = 0;
+
     // Level 3 director (docs/ai-director.md#level-3): disabled by default.
     // Never fatal if misconfigured -- see director/LlmDirector.h.
     bool llmEnabled = false;

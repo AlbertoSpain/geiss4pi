@@ -378,6 +378,22 @@ int main(int argc, char** argv) {
         qualityMode = "medium";
     }
 
+    // Frame-rate cap (Config::maxFps): rendering fewer frames is the other
+    // half of the resolution lever -- on the 3B+ every rendered frame steals
+    // SDRAM bandwidth and CPU time from the Bluetooth audio path, so the
+    // appliance defaults to 30. Motion is dt-based, so pacing (drift speed of
+    // time-driven animation) is unchanged; only the per-frame feedback steps
+    // (warp zoom, trail decay) run at half rate, which reads as slightly
+    // longer-lived smoke.
+    int maxFps = config.maxFps;
+    if (maxFps <= 0) {
+#if GEISS4PI_GL_CORE
+        maxFps = 0;  // desktop dev: leave pacing to vsync
+#else
+        maxFps = 30;  // appliance: halve render load by default
+#endif
+    }
+
     SdlGlContext glContext;
     if (!glContext.init(1280, 720, "geiss4pi")) {
         std::fprintf(stderr, "Failed to initialize GL context\n");
@@ -593,6 +609,19 @@ int main(int argc, char** argv) {
             config.save(configPath);
         };
         menuItems.push_back(qualityItem);
+    }
+    {
+        // Companion lever to Quality: fewer frames instead of fewer pixels.
+        MenuItem fpsItem;
+        fpsItem.label = "FPS Limit";
+        fpsItem.options = {"30", "60"};
+        fpsItem.selected = (maxFps > 0 && maxFps <= 30) ? 0 : 1;
+        fpsItem.onChange = [&maxFps, &config, &configPath](int idx) {
+            maxFps = idx == 0 ? 30 : 60;
+            config.maxFps = maxFps;
+            config.save(configPath);
+        };
+        menuItems.push_back(fpsItem);
     }
     {
         MenuItem directorItem;
@@ -848,6 +877,20 @@ int main(int argc, char** argv) {
         bool shot = maybeScreenshot();
         glContext.swap();
         if (shot) break;
+
+        // Frame-rate cap: sleep off the rest of the budget after the swap.
+        // With vsync on this settles into every-other-vblank pacing (steady
+        // 30 on a 60Hz mode). Skipped in screenshot mode, which wants to
+        // reach the target frame as fast as possible.
+        if (maxFps > 0 && screenshotPath.empty()) {
+            float budgetMs = 1000.f / static_cast<float>(maxFps);
+            float usedMs = std::chrono::duration<float, std::milli>(
+                               std::chrono::steady_clock::now() - now)
+                               .count();
+            if (usedMs < budgetMs - 1.f) {
+                SDL_Delay(static_cast<Uint32>(budgetMs - usedMs));
+            }
+        }
     }
 
     std::printf("\n");
