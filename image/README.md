@@ -22,6 +22,8 @@ has been validated on real hardware).
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 | `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
 | `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot`, so the on-screen menu's *Shut Down* works (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
+| `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence) |
+| `pipewire-appliance.conf` | Forces a >= 1024-sample quantum: nothing here needs low latency, and fatter cycles buy scheduling slack next to a GPU-saturating renderer |
 
 ## Manual provisioning (today)
 
@@ -38,8 +40,10 @@ sudo chmod +x /opt/geiss4pi/geiss4pi /opt/geiss4pi/first-boot.sh /opt/geiss4pi/b
 sudo cp -r presets /opt/geiss4pi/presets
 sudo chown -R geiss4pi:geiss4pi /opt/geiss4pi
 
-sudo mkdir -p /etc/wireplumber/wireplumber.conf.d
-sudo cp image/wireplumber-bluez-headless.conf /etc/wireplumber/wireplumber.conf.d/
+sudo mkdir -p /etc/wireplumber/wireplumber.conf.d /etc/pipewire/pipewire.conf.d
+sudo cp image/wireplumber-bluez-headless.conf image/wireplumber-alsa-headroom.conf \
+        /etc/wireplumber/wireplumber.conf.d/
+sudo cp image/pipewire-appliance.conf /etc/pipewire/pipewire.conf.d/
 
 sudo install -m 0440 image/geiss4pi-sudoers /etc/sudoers.d/geiss4pi
 
@@ -98,6 +102,16 @@ If drops persist with the updated unit, retest with a lower render load
 (`quality` preset in config) — if that fixes it, the remaining bottleneck is
 memory bandwidth / IRQ latency and the internal resolution should stay lower
 on the 3B+.
+
+**Confirmed on real hardware (Pi 3B+, 2026-07)**: with the RT/affinity unit in
+place, `pw-top` showed the graph itself healthy (all BUSY in the µs range,
+`geiss4pi-capture` at ERR=0) but the **vc4 HDMI sink accumulating xruns
+(~0.7/s)** while the analog sink stayed clean — mechanism 3: the HDMI audio
+FIFO shares the HDMI peripheral with the video scanout the renderer drives at
+60fps. That is what `wireplumber-alsa-headroom.conf` and
+`pipewire-appliance.conf` fix (see the provisioning block above); reboot after
+installing them. Verify with `pw-top`: the HDMI sink's ERR counter must stay
+flat while the visualizer runs.
 
 ## Later: pi-gen stage
 
