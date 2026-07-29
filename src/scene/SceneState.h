@@ -109,6 +109,7 @@ private:
     float densityDirectorOverride_ = -1.f; // -1 = no director override active
 
     float beatImpulse_ = 0.f;
+    float time_ = 0.f; // `time` variable for per-frame equations, pace-scaled
     float flashThisFrame_ = 0.f;
     float paletteCyclePhase_ = 0.f;
     float pace_ = 1.f;

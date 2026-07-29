@@ -5,7 +5,7 @@ A preset is a JSON file describing a complete visual scene. Presets live in `pre
 and switching between presets interpolates every numeric parameter over a configurable
 transition time.
 
-## Schema (v3)
+## Schema (v4)
 
 ```jsonc
 {
@@ -72,6 +72,11 @@ transition time.
     }
   },
 
+  "per_frame": {                    // v4: MilkDrop-style per-frame equations (see #per-frame)
+    "zoom": "base + 0.004 * sin(time * 0.07)",
+    "swirl": "base * (0.75 + 0.35 * sin(time * 0.11))"
+  },
+
   "transition_s": 2.0               // default interpolation time when switching TO this preset
 }
 ```
@@ -118,6 +123,41 @@ free, which is what makes the original Geiss read as "rich" at negligible cost.
 
 During preset transitions, `speed`/`radius` interpolate; `enabled`/`count` switch to
 the target preset's values immediately.
+
+## Per-frame equations
+
+Schema v4 borrows MilkDrop's core trick: presets stop being static numbers and become
+*programs*. Each key under `"per_frame"` holds an expression string that is re-evaluated
+every frame and **replaces** the static value of the parameter with the same name. The
+variable `base` is that static value, so `"base + ..."` modulates instead of replacing.
+
+Equatable parameters: `zoom`, `rotate`, `swirl`, `wobble` (from `warp`), `feedback`,
+`density`, `wave_amplitude`, `wave_brightness` (from `waveform`), `cycle_speed`
+(from `palette`).
+
+Available variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `time` | seconds since engine start, scaled by Motion Speed (config `motion_speed`) |
+| `dt` | frame delta in seconds |
+| `bass`, `mid`, `treb` | smoothed band levels from the analyzer, ~0..1 (`treble` is an alias for `treb`) |
+| `energy` | overall smoothed loudness, ~0..1 |
+| `beat` | beat impulse: 1 on beat detection, exponential decay after (`beat.decay`) |
+| `bpm` | detected tempo |
+| `base` | the preset's static value for this parameter |
+
+Grammar: `+ - * / %`, unary minus, parentheses; functions `sin cos tan abs sqrt exp log
+floor fract sign` (1 arg), `pow min max atan2` (2), `clamp(x, lo, hi)` `lerp(a, b, t)` (3);
+constants `pi`, `tau`. Expressions compile once at preset load (a syntax error prints a
+warning and that equation is ignored); evaluation is a fixed-stack interpreter with no
+per-frame allocations, and guarded math (`1/0` → 0, non-finite results fall back to
+`base`) so a bad equation can never inject NaNs into the feedback loop.
+
+During preset transitions each side's equations run against its own `base` and the two
+*results* interpolate, so crossfades stay continuous even when only one side has an
+equation. Tuning taste: this appliance aims for slow and hypnotic — prefer long periods
+(`sin(time * 0.05)` ≈ 2 min) and small amplitudes over frantic modulation.
 
 ## Live overrides
 

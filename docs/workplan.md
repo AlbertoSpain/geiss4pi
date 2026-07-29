@@ -289,6 +289,70 @@ the fallback is forcing the HDMI mode to 720p (`/boot/firmware/config.txt`:
 Bluetooth reliability: if A2DP stutters, disable onboard Wi-Fi
 (`dtoverlay=disable-wifi`) or use a USB BT dongle — the BCM43438 shares one antenna.
 
+# A7 — Richer visuals: MilkDrop-inspired preset programmability
+
+Context: our presets read "poor" next to the original Geiss and next to Poweramp's
+visualizations — which turn out to be MilkDrop presets (Ryan Geiss's successor to
+Geiss, open-sourced as projectM). Integrating projectM was ruled out (needs GLES3+;
+the Pi 3B+ is GLES2-only, and it would replace our engine), but its ideas port:
+what makes MilkDrop presets feel alive is that they are *programs*, not parameter
+sets. Thousands of community `.milk` files (e.g. the "Cream of the Crop" pack) are
+available to dissect for equation ideas. Taste constraint throughout: slow and
+hypnotic, never frantic (long modulation periods, small amplitudes).
+
+## A7.1 — Per-frame equation engine (schema v4)
+
+1. `src/scene/Expression.{h,cpp}`: a tiny expression language compiled at preset
+   load into a postfix program, evaluated per frame on a fixed stack — no parsing
+   and no allocations on the render path. Variables `time dt bass mid treb energy
+   beat bpm base`; functions `sin cos tan abs sqrt exp log floor fract sign pow min
+   max atan2 clamp lerp`; constants `pi tau`; guarded math (no NaNs can reach the
+   feedback FBO).
+2. Preset schema v4: optional `"per_frame"` object mapping `zoom rotate swirl
+   wobble feedback density wave_amplitude wave_brightness cycle_speed` to
+   expression strings that *replace* the static value (`base` = that value, so
+   `"base + ..."` modulates). Bad equations warn and degrade to static.
+3. `SceneState::update()`: evaluate each side of a transition against its own
+   `base`, then lerp the *results* — crossfades stay continuous. `time` advances
+   scaled by Motion Speed so equations respect the global pace.
+4. `--selftest expr`: headless CPU-only regression over the grammar (arithmetic,
+   precedence, functions, guards, syntax-error rejection).
+5. Enrich `02_vortex` (breathing swirl/zoom, mid-driven waveform), `06_warp_core`
+   (slow rotation reversal, energy-driven density), `07_photon_storm` (density
+   swell + bass, treble-driven palette cycling). Document in docs/presets.md.
+
+**Acceptance**: `--selftest expr` and `--selftest decay` PASS. `--audio synth` on
+preset `2`: the vortex visibly breathes over ~1 min instead of spinning uniformly;
+preset `6`: tunnel rotation slowly reverses direction over ~2 min. Presets without
+`per_frame` behave exactly as before.
+
+## A7.2 — Per-frame equations for beat response and audio_mod (schema v4b)
+
+Extend the equatable set to `beat.flash`, `beat.zoom_kick`, `beat.rotate_kick` and
+let equations drive `audio_mod`-style couplings directly (deprecating nothing —
+`audio_mod` stays as the simple path). **Acceptance**: a preset can express
+"flash harder on beats when the track is quiet" (`flash`: `base * (1.5 - energy)`)
+with no C++ change.
+
+## A7.3 — Warp mesh with per-vertex equations
+
+MilkDrop's second pillar: instead of one uniform warp formula, a coarse mesh
+(~24×18) whose UV displacement is computed per vertex on the CPU from preset
+equations (extra variables `x y rad ang`), interpolated by the GPU for free.
+Enables per-preset warp *fields* (ripples from center, directional flows, radial
+pinches) impossible with the current 5-uniform warp. GLES2-safe by construction.
+**Acceptance**: a demo preset shows a center-out ripple warp that no uniform
+combination of zoom/rotate/swirl can reproduce; `medium` quality still hits the
+A6 fps gate on the Pi.
+
+## A7.4 — Preset pack: dissect and port Cream-of-the-Crop ideas
+
+With A7.1–A7.3 in place, write ~6 new presets (slots stay 1–9: replace the
+weakest, or add a second bank behind `Shift+1..9`) translating ideas from
+well-known `.milk` presets into our schema. Pure JSON work — good candidates for
+iterating directly on the Pi over SSH. **Acceptance**: Alberto's ear/eye test
+next to Poweramp on the same track: no longer embarrassing.
+
 ---
 
 # Line B — Desktop app: Windows & macOS system-audio visualizer

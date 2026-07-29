@@ -113,24 +113,52 @@ void SceneState::update(float dt, const MusicalState& music) {
     const Preset& from = presets_[fromIndex_];
     const Preset& to = presets_[activeIndex_];
     float t = transitionT_;
+    time_ += dt * pace_; // per-frame equations see time at Motion Speed pace
 
-    float zoom = lerp(from.warp.zoom, to.warp.zoom, t);
-    float rotate = lerp(from.warp.rotate, to.warp.rotate, t);
-    float swirl = lerp(from.warp.swirl, to.warp.swirl, t);
-    float wobble = lerp(from.warp.wobble, to.warp.wobble, t);
-    float wobbleSpeed = lerp(from.warp.wobbleSpeed, to.warp.wobbleSpeed, t);
-    float feedback = lerp(from.feedback, to.feedback, t);
-    float amplitude = lerp(from.waveform.amplitude, to.waveform.amplitude, t);
-    float thickness = lerp(from.waveform.thickness, to.waveform.thickness, t);
-    float brightness = lerp(from.waveform.brightness, to.waveform.brightness, t);
-    float cycleSpeed = lerp(from.palette.cycleSpeed, to.palette.cycleSpeed, t);
-    float bassToZoom = lerp(from.audioMod.bassToZoom, to.audioMod.bassToZoom, t);
-    float trebleToBrightness = lerp(from.audioMod.trebleToBrightness, to.audioMod.trebleToBrightness, t);
-
-    // Beat impulse: kicked to 1 on beat detection, exponentially decayed otherwise.
+    // Beat impulse first: per-frame equations read it as `beat`.
+    // Kicked to 1 on beat detection, exponentially decayed otherwise.
     float decay = lerp(from.beat.decay, to.beat.decay, t);
     beatImpulse_ *= std::exp(-decay * dt);
     if (music.beat) beatImpulse_ = 1.f;
+
+    // Per-frame equations (preset schema v4): each side of the transition is
+    // evaluated against its own static value (`base`), and the two *results*
+    // are lerped -- so crossfades stay continuous even when only one side has
+    // an equation for a given parameter.
+    ExprContext ctx;
+    ctx.time = time_;
+    ctx.dt = dt;
+    ctx.bass = music.bass;
+    ctx.mid = music.mid;
+    ctx.treb = music.treble;
+    ctx.energy = music.energy;
+    ctx.beat = beatImpulse_;
+    ctx.bpm = music.bpm;
+    auto evalSide = [&ctx](const std::shared_ptr<const Expression>& e, float base) {
+        if (!e) return base;
+        ctx.base = base;
+        return e->eval(ctx);
+    };
+    auto eq = [&](const std::shared_ptr<const Expression>& fromEq, float fromBase,
+                  const std::shared_ptr<const Expression>& toEq, float toBase) {
+        return lerp(evalSide(fromEq, fromBase), evalSide(toEq, toBase), t);
+    };
+
+    float zoom = eq(from.perFrame.zoom, from.warp.zoom, to.perFrame.zoom, to.warp.zoom);
+    float rotate = eq(from.perFrame.rotate, from.warp.rotate, to.perFrame.rotate, to.warp.rotate);
+    float swirl = eq(from.perFrame.swirl, from.warp.swirl, to.perFrame.swirl, to.warp.swirl);
+    float wobble = eq(from.perFrame.wobble, from.warp.wobble, to.perFrame.wobble, to.warp.wobble);
+    float wobbleSpeed = lerp(from.warp.wobbleSpeed, to.warp.wobbleSpeed, t);
+    float feedback = eq(from.perFrame.feedback, from.feedback, to.perFrame.feedback, to.feedback);
+    float amplitude = eq(from.perFrame.waveAmplitude, from.waveform.amplitude,
+                         to.perFrame.waveAmplitude, to.waveform.amplitude);
+    float thickness = lerp(from.waveform.thickness, to.waveform.thickness, t);
+    float brightness = eq(from.perFrame.waveBrightness, from.waveform.brightness,
+                          to.perFrame.waveBrightness, to.waveform.brightness);
+    float cycleSpeed = eq(from.perFrame.cycleSpeed, from.palette.cycleSpeed,
+                          to.perFrame.cycleSpeed, to.palette.cycleSpeed);
+    float bassToZoom = lerp(from.audioMod.bassToZoom, to.audioMod.bassToZoom, t);
+    float trebleToBrightness = lerp(from.audioMod.trebleToBrightness, to.audioMod.trebleToBrightness, t);
 
     float zoomKick = lerp(from.beat.zoomKick, to.beat.zoomKick, t) * beatImpulse_;
     float rotateKick = lerp(from.beat.rotateKick, to.beat.rotateKick, t) * beatImpulse_;
@@ -162,8 +190,9 @@ void SceneState::update(float dt, const MusicalState& music) {
     params_.effect = effectOverride_ >= 0 ? effectOverride_ : static_cast<int>(to.effect);
     params_.mirror = mirrorOverride_ >= 0 ? mirrorOverride_ : static_cast<int>(to.mirror);
 
-    float baseDensity = densityDirectorOverride_ >= 0.f ? densityDirectorOverride_
-                                                         : lerp(from.density, to.density, t);
+    float baseDensity = densityDirectorOverride_ >= 0.f
+                             ? densityDirectorOverride_
+                             : eq(from.perFrame.density, from.density, to.perFrame.density, to.density);
     params_.density = std::clamp(baseDensity + densityOffset_, 0.f, 1.f);
 
     // Overlays: scalars lerp like everything else; enabled/count switch to

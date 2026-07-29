@@ -9,6 +9,7 @@
 #include "gfx/Renderer.h"
 #include "gfx/SdlGlContext.h"
 #include <SDL.h>
+#include "scene/Expression.h"
 #include "scene/Preset.h"
 #include "scene/SceneState.h"
 #include "director/LlmDirector.h"
@@ -187,6 +188,69 @@ int runDecaySelfTest(Renderer& renderer) {
     return 1;
 }
 
+// Regression test for the per-frame equation engine (docs/workplan.md#A7).
+// Pure CPU: runs before any GL/window setup, so it works headless over SSH.
+int runExprSelfTest() {
+    ExprContext ctx;
+    ctx.time = 2.f;
+    ctx.bass = 0.5f;
+    ctx.beat = 1.f;
+    ctx.base = 0.3f;
+
+    struct Case {
+        const char* src;
+        float expect;
+    };
+    const Case cases[] = {
+        {"1 + 2*3", 7.f},
+        {"(1 + 2) * 3", 9.f},
+        {"-4 + 10 % 3", -3.f},
+        {"2*-3", -6.f},
+        {"pow(2, 3) + sqrt(16)", 12.f},
+        {"clamp(5, 0, 2)", 2.f},
+        {"lerp(0, 10, 0.25)", 2.5f},
+        {"floor(2.75) + fract(2.75)", 2.75f},
+        {"min(sin(0), cos(0)) + max(1, 2)", 2.f},
+        {"abs(-tau/2) - pi", 0.f},
+        {"sign(-0.4) * exp(0) + log(1)", -1.f},
+        {"base * (1 + bass) + beat", 1.45f},
+        {"time * 0.5 + dt + treble - treb", 1.f},
+        {"1 / 0", 0.f},   // guarded division
+        {"5 % 0", 0.f},   // guarded modulo
+        {"sqrt(-1)", 0.f}, {"log(-1)", 0.f},
+        {"pow(-1, 0.5)", 0.3f}, // NaN result falls back to base
+    };
+    const char* badSources[] = {"zoom + 1", "foo(1)", "clamp(1, 2)", "1 2", "(1 + 2", "3 +"};
+
+    int failures = 0;
+    for (const auto& c : cases) {
+        std::string err;
+        auto e = Expression::compile(c.src, &err);
+        if (!e) {
+            std::printf("selftest expr: FAIL compiling \"%s\": %s\n", c.src, err.c_str());
+            ++failures;
+            continue;
+        }
+        float v = e->eval(ctx);
+        if (std::fabs(v - c.expect) > 1e-4f) {
+            std::printf("selftest expr: FAIL \"%s\" = %f (expected %f)\n", c.src, v, c.expect);
+            ++failures;
+        }
+    }
+    for (const char* src : badSources) {
+        if (Expression::compile(src)) {
+            std::printf("selftest expr: FAIL \"%s\" compiled but should be a syntax error\n", src);
+            ++failures;
+        }
+    }
+
+    if (failures == 0) {
+        std::printf("selftest expr: PASS\n");
+        return 0;
+    }
+    return 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -216,6 +280,11 @@ int main(int argc, char** argv) {
         if (std::strcmp(argv[i], "--selftest") == 0 && i + 1 < argc) {
             selfTestMode = argv[++i];
         }
+    }
+    // The expression selftest is pure CPU -- dispatch it before any
+    // window/GL setup so it runs headless (SSH, CI).
+    if (selfTestMode == "expr") {
+        return runExprSelfTest();
     }
 
     // Dev utility: dump the default framebuffer to a BMP after ~1.5s and
@@ -272,6 +341,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Screenshot mode is a headless verification tool: with the screen locked
+    // or the window occluded, macOS never fires a vblank and a vsync'd
+    // SDL_GL_SwapWindow blocks forever, so the target frame is never reached.
+    if (!screenshotPath.empty()) SDL_GL_SetSwapInterval(0);
+
     // Derive the internal resolution from the *actual* display mode so the
     // present upscale is an exact integer factor whenever possible (under
     // kmsdrm on the Pi, SDL goes fullscreen at the display's mode regardless
@@ -306,7 +380,7 @@ int main(int argc, char** argv) {
         if (selfTestMode == "decay") {
             return runDecaySelfTest(renderer);
         }
-        std::fprintf(stderr, "Unknown --selftest '%s' (use: decay)\n", selfTestMode.c_str());
+        std::fprintf(stderr, "Unknown --selftest '%s' (use: decay, expr)\n", selfTestMode.c_str());
         return 1;
     }
 

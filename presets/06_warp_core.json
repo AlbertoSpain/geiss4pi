@@ -14,5 +14,9 @@
     "burst":   { "enabled": true, "count": 32, "speed": 0.55 },
     "chasers": { "enabled": true, "count": 8,  "radius": 0.30 }
   },
+  "per_frame": {
+    "rotate": "base * sin(time * 0.05)",
+    "density": "base + 0.15 * energy"
+  },
   "transition_s": 2.5
 }

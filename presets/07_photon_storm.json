@@ -13,5 +13,9 @@
   "overlays": {
     "burst": { "enabled": true, "count": 32, "speed": 0.55 }
   },
+  "per_frame": {
+    "density": "base + 0.12 * sin(time * 0.09) + 0.1 * bass",
+    "cycle_speed": "base * (1 + treb)"
+  },
   "transition_s": 2.0
 }

@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdio>
 #include <fstream>
 #include <stdexcept>
 
@@ -83,6 +84,31 @@ Preset Preset::loadFromFile(const std::string& path) {
             p.overlays.chasers.count = getOr(c, "count", p.overlays.chasers.count);
             p.overlays.chasers.radius = getOr(c, "radius", p.overlays.chasers.radius);
         }
+    }
+
+    if (j.contains("per_frame")) {
+        const auto& pf = j.at("per_frame");
+        auto compileEq = [&](const char* key) -> std::shared_ptr<const Expression> {
+            if (!pf.contains(key)) return nullptr;
+            std::string err;
+            auto e = Expression::compile(pf.at(key).get<std::string>(), &err);
+            // A bad equation degrades to the static value instead of failing
+            // the whole preset load.
+            if (!e) {
+                std::fprintf(stderr, "preset '%s': ignoring per_frame.%s: %s\n", p.name.c_str(),
+                             key, err.c_str());
+            }
+            return e;
+        };
+        p.perFrame.zoom = compileEq("zoom");
+        p.perFrame.rotate = compileEq("rotate");
+        p.perFrame.swirl = compileEq("swirl");
+        p.perFrame.wobble = compileEq("wobble");
+        p.perFrame.feedback = compileEq("feedback");
+        p.perFrame.density = compileEq("density");
+        p.perFrame.waveAmplitude = compileEq("wave_amplitude");
+        p.perFrame.waveBrightness = compileEq("wave_brightness");
+        p.perFrame.cycleSpeed = compileEq("cycle_speed");
     }
 
     p.transitionS = getOr(j, "transition_s", p.transitionS);

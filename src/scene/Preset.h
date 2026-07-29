@@ -1,12 +1,14 @@
 #pragma once
 
 #include "geiss4pi/Types.h"
+#include "scene/Expression.h"
 
+#include <memory>
 #include <string>
 
 namespace geiss4pi {
 
-// Preset JSON schema v3 -- see docs/presets.md for full semantics.
+// Preset JSON schema v4 -- see docs/presets.md for full semantics.
 struct Preset {
     std::string name = "Untitled";
 
@@ -69,6 +71,23 @@ struct Preset {
             float radius = 0.30f; // orbit radius, clip-units (y axis)
         } chasers;
     } overlays;
+
+    // Per-frame equations (schema v4, docs/presets.md#per-frame), the
+    // MilkDrop idea: an equation here is re-evaluated every frame and
+    // *replaces* the static value above. Inside an equation `base` is that
+    // static value, so "base + 0.01*sin(time*0.1)" modulates instead of
+    // replacing. A null entry means "no equation, use the static value".
+    struct PerFrame {
+        std::shared_ptr<const Expression> zoom;
+        std::shared_ptr<const Expression> rotate;
+        std::shared_ptr<const Expression> swirl;
+        std::shared_ptr<const Expression> wobble;
+        std::shared_ptr<const Expression> feedback;
+        std::shared_ptr<const Expression> density;
+        std::shared_ptr<const Expression> waveAmplitude;
+        std::shared_ptr<const Expression> waveBrightness;
+        std::shared_ptr<const Expression> cycleSpeed;
+    } perFrame;
 
     float transitionS = 2.0f;
 
