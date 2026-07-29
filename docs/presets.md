@@ -39,7 +39,11 @@ transition time.
     "mode": "line",                 // "line" | "circle" | "dots" | "none"
     "amplitude": 0.35,              // vertical scale, fraction of screen height
     "thickness": 2.0,               // line width in pixels (clamped by GL limits)
-    "brightness": 1.0               // seed intensity multiplier
+    "brightness": 1.0,              // seed intensity multiplier
+    "scale": 1.0                    // geometry scale toward screen center; < 1 is the
+                                     // original-Geiss wave tunnel: new waves spawn small
+                                     // and the feedback zoom (< 1) runs the old ones
+                                     // outward toward the viewer
   },
 
   "palette": {

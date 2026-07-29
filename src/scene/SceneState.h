@@ -25,6 +25,7 @@ struct RenderParams {
     float waveformAmplitude = 0.35f;
     float waveformThickness = 2.f;
     float waveformBrightness = 1.f;
+    float waveformScale = 1.f; // geometry scale toward center (wave-tunnel look when < 1)
     int paletteIndex = 0;
     float paletteCyclePhase = 0.f;
     float flash = 0.f; // additive white flash for this frame only, 0..1

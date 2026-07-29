@@ -38,6 +38,10 @@ struct Preset {
         float amplitude = 0.35f;
         float thickness = 2.0f;
         float brightness = 1.0f;
+        // Geometry scale toward screen center. < 1 is the original-Geiss wave
+        // tunnel: new waves spawn small ("at the far end") and the feedback
+        // zoom (< 1) runs the previous ones outward toward the viewer.
+        float scale = 1.0f;
     } waveform;
 
     struct Palette {

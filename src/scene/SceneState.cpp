@@ -159,6 +159,7 @@ void SceneState::update(float dt, const MusicalState& music) {
     // per-frame wave_amplitude equation.
     amplitude *= 0.6f + 1.0f * music.energy + 0.3f * beatImpulse_;
     float thickness = lerp(from.waveform.thickness, to.waveform.thickness, t);
+    float waveScale = lerp(from.waveform.scale, to.waveform.scale, t);
     float brightness = eq(from.perFrame.waveBrightness, from.waveform.brightness,
                           to.perFrame.waveBrightness, to.waveform.brightness);
     float cycleSpeed = eq(from.perFrame.cycleSpeed, from.palette.cycleSpeed,
@@ -194,6 +195,7 @@ void SceneState::update(float dt, const MusicalState& music) {
         waveformOverride_ >= 0 ? waveformOverride_ : waveformModeIndexFromName(to.waveform.mode);
     params_.waveformAmplitude = amplitude;
     params_.waveformThickness = thickness;
+    params_.waveformScale = waveScale;
     params_.waveformBrightness = brightness + trebleToBrightness * music.treble;
     params_.paletteIndex = paletteOverride_ >= 0 ? paletteOverride_ : paletteIndexFromName(to.palette.name);
     params_.paletteCyclePhase = paletteCyclePhase_;

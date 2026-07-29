@@ -374,6 +374,11 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
                 x = t * 2.f - 1.f;
                 y = waveform[i] * params.waveformAmplitude;
             }
+            // Wave-tunnel scale (preset waveform.scale): new waves spawn
+            // small at the center; the feedback zoom runs the old ones
+            // outward toward the viewer.
+            x *= params.waveformScale;
+            y *= params.waveformScale;
             verts.push_back(x);
             verts.push_back(y);
             verts.push_back(t);

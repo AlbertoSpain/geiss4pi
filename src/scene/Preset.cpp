@@ -48,6 +48,7 @@ Preset Preset::loadFromFile(const std::string& path) {
         p.waveform.amplitude = getOr(wv, "amplitude", p.waveform.amplitude);
         p.waveform.thickness = getOr(wv, "thickness", p.waveform.thickness);
         p.waveform.brightness = getOr(wv, "brightness", p.waveform.brightness);
+        p.waveform.scale = getOr(wv, "scale", p.waveform.scale);
     }
 
     if (j.contains("palette")) {
