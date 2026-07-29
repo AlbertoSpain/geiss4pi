@@ -100,8 +100,13 @@ If this fails, it's almost certainly a GLES2/header issue — see
 Run it directly from the SSH session, with the display attached to HDMI:
 
 ```sh
-SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi
+./build/geiss4pi
 ```
+
+No environment or `nice` needed: with no desktop session around, the binary
+selects `SDL_VIDEODRIVER=kmsdrm` itself and renices itself to 10 (audio must
+win over visuals), exactly like the systemd unit does. An explicit
+`SDL_VIDEODRIVER=...` on the command line still overrides.
 
 What should happen:
 - The HDMI display should switch to the visualizer directly (no desktop, no X11).

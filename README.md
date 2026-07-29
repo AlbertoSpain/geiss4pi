@@ -83,7 +83,10 @@ Live controls: `1`-`9` presets, `Space` random, arrows zoom/rotate, `W`/`S` feed
 `F` flash, `C` palette, `V` waveform, `E` effect type, `K` mirror, `[`/`]` density, `A`
 auto director, `Esc` menu, `Tab` HUD — see [docs/controls.md](docs/controls.md).
 
-On the Raspberry Pi, run with `SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi` to render
+On the Raspberry Pi, a bare `./build/geiss4pi` is enough: with no desktop session
+around, the binary selects `SDL_VIDEODRIVER=kmsdrm` itself (and renices itself to
+10 so audio wins over visuals) — an explicit `SDL_VIDEODRIVER` still overrides.
+It renders
 directly via DRM/KMS (no X11/desktop); see [docs/image-build.md](docs/image-build.md)
 and [image/README.md](image/README.md) for the current manual-install path (a fully
 automated flashable image is future work, see [docs/roadmap.md](docs/roadmap.md)).

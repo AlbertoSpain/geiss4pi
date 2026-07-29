@@ -22,13 +22,25 @@ has been validated on real hardware).
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 | `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
 | `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot`, so the on-screen menu's *Shut Down* works (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
-| `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence) |
+| `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence; Jack-only output was verified clean, HDMI needed double headroom) |
 | `pipewire-appliance.conf` | Forces a >= 1024-sample quantum: nothing here needs low latency, and fatter cycles buy scheduling slack next to a GPU-saturating renderer |
+| `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
 
-## Manual provisioning (today)
+## Install / update from a checkout
 
-On a stock Raspberry Pi OS Lite (64-bit) with the engine already
-built (see [docs/image-build.md](../docs/image-build.md#development-install)):
+On a stock Raspberry Pi OS Lite (64-bit) with the engine already built (see
+[docs/image-build.md](../docs/image-build.md#development-install)), one command
+covers both first install and every subsequent update:
+
+```sh
+cd ~/geiss4pi && git pull && cmake --build build -j4 && sudo ./image/install.sh
+```
+
+`install.sh` is idempotent: it creates the user if missing, syncs the binary,
+presets, helper scripts, systemd units, PipeWire/WirePlumber drop-ins and the
+sudoers whitelist, restarts the service, and tells you when a reboot is needed
+(audio-stack drop-ins changed). The steps below are the same thing spelled out
+by hand, kept as reference:
 
 ```sh
 sudo xargs -a image/packages.txt apt install --no-install-recommends -y

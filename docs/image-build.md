@@ -73,13 +73,14 @@ sudo apt install --no-install-recommends \
   libspa-0.2-bluetooth pulseaudio-utils fonts-dejavu-core
 git clone <repo> && cd geiss4pi
 cmake -B build -DGEISS4PI_PLATFORM=SDL && cmake --build build -j4
-SDL_VIDEODRIVER=kmsdrm ./build/geiss4pi
+./build/geiss4pi
 ```
 
 There is no separate "KMS backend" to select: the same SDL backend targets both desktop
 (GL 3.3 core) and the Pi (genuine GLES2), chosen at compile time per platform (see
-docs/architecture.md#gfx); `SDL_VIDEODRIVER=kmsdrm` is what makes SDL render directly to
-a DRM/KMS plane instead of needing X11/Wayland.
+docs/architecture.md#gfx). `SDL_VIDEODRIVER=kmsdrm` is what makes SDL render directly to
+a DRM/KMS plane instead of needing X11/Wayland — the binary sets it itself when no
+desktop session is present (and renices itself to 10), so a bare invocation just works.
 
 Cross-compilation from an x86/ARM64 host uses the CMake toolchain file
 `cmake/toolchain-arm64.cmake` against an arm64 sysroot (not yet validated against

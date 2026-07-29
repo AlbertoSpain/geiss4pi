@@ -34,6 +34,7 @@
 #include <vector>
 
 #if defined(__linux__)
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
@@ -259,6 +260,22 @@ int runExprSelfTest() {
 } // namespace
 
 int main(int argc, char** argv) {
+#if defined(__linux__) && !GEISS4PI_GL_CORE
+    // Appliance self-configuration, so a bare `./geiss4pi` over SSH behaves
+    // exactly like image/geiss4pi.service (which sets the same two things;
+    // both are no-ops when already applied):
+    //  - With no desktop session there is nothing for SDL to auto-pick;
+    //    kmsdrm renders straight to a DRM/KMS plane, no X11 needed. An
+    //    explicit SDL_VIDEODRIVER (or a DISPLAY/WAYLAND session) wins.
+    //  - Renice to 10: audio must always win over visuals (see the unit's
+    //    comments -- a dropped frame is invisible next to dropped audio).
+    //    Raising one's own niceness needs no privileges; never lowers it.
+    if (!std::getenv("SDL_VIDEODRIVER") && !std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) {
+        setenv("SDL_VIDEODRIVER", "kmsdrm", 0);
+    }
+    if (getpriority(PRIO_PROCESS, 0) < 10) setpriority(PRIO_PROCESS, 0, 10);
+#endif
+
     std::string configPath = Config::defaultPath();
     Config config = Config::load(configPath);
 
