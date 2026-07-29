@@ -260,6 +260,10 @@ int runExprSelfTest() {
 } // namespace
 
 int main(int argc, char** argv) {
+    // Under systemd, stdout is a pipe into journald, so glibc block-buffers
+    // it and status/[perf] lines can lag minutes behind (journalctl looked
+    // empty on real hardware). Line-buffer explicitly so logs appear live.
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #if defined(__linux__) && !GEISS4PI_GL_CORE
     // Appliance self-configuration, so a bare `./geiss4pi` over SSH behaves
     // exactly like image/geiss4pi.service (which sets the same two things;
