@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "Event Horizon",
+  "effect": "warp_feedback",
+  "density": 0.6,
+  "mirror": "off",
+  "warp": {"zoom": 0.988, "rotate": 0.004, "swirl": 0.12, "wobble": 0.3, "wobble_speed": 0.6},
+  "feedback": 0.975,
+  "waveform": {"mode": "line", "amplitude": 0.45, "thickness": 2.5, "brightness": 0.9},
+  "palette": {"name": "aurora", "cycle_speed": 0.05},
+  "beat": {"flash": 0.04, "zoom_kick": 0.015, "rotate_kick": 0.0, "decay": 5.0},
+  "audio_mod": {"bass_to_zoom": 0.5, "treble_to_brightness": 0.35},
+  "overlays": {
+    "starfield": {"enabled": true, "count": 100, "speed": 0.75}
+  },
+  "per_frame": {
+    "zoom": "base - 0.006 * bass",
+    "wave_amplitude": "base * (0.7 + 0.6 * mid)",
+    "rotate": "base * sin(time * 0.031)"
+  },
+  "transition_s": 3.0
+}
