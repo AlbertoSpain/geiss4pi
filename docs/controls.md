@@ -48,7 +48,9 @@ the same keyboard navigates:
 | `Enter` / `Space` | Confirm (for action items, e.g. "Show Tutorial") |
 | `Esc` | Close menu |
 
-Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Auto Director**
+Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Volume**
+(20%-100% software volume on the default sink, Linux only; sinks default to 100%
+and the phone's own volume stacks on top via AVRCP), **Auto Director**
 (Off / On), **Motion Speed** (40%-130%; a global pace multiplier over every motion
 source -- warp drift, shader animation, overlays, palette cycling -- without changing
 any preset's character; defaults to 70% for the original Geiss's slower, trance-like

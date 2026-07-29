@@ -31,6 +31,12 @@ public:
 
     static bool setDefaultSink(const std::string& sinkName);
 
+    // Software master volume, 0-100, applied to @DEFAULT_SINK@ (sinks start
+    // at 100%; the effective playback level is this times whatever the
+    // phone's AVRCP volume sends). Re-apply after configureOutput(): volume
+    // is per-sink, so switching the default sink would otherwise revert it.
+    static bool setVolumePercent(int percent);
+
     // Idempotent: creates (if missing) a PipeWire combine-sink named
     // `outName` spanning `hdmiSink` and `jackSink`, via pipewire-pulse's
     // module-combine-sink support.

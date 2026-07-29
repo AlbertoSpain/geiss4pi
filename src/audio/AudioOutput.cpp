@@ -90,6 +90,14 @@ bool AudioOutput::setDefaultSink(const std::string& sinkName) {
     return ok;
 }
 
+bool AudioOutput::setVolumePercent(int percent) {
+    percent = std::clamp(percent, 0, 100);
+    bool ok = false;
+    runCommand("pactl set-sink-volume @DEFAULT_SINK@ " + std::to_string(percent) + "%", ok);
+    if (!ok) std::fprintf(stderr, "AudioOutput: failed to set volume to %d%%\n", percent);
+    return ok;
+}
+
 bool AudioOutput::ensureCombinedSink(const std::string& hdmiSink, const std::string& jackSink,
                                      const std::string& outName) {
     bool ok = false;
@@ -155,6 +163,7 @@ bool AudioOutput::configureOutput(AudioOutputMode mode) {
 std::vector<std::string> AudioOutput::listSinks() { return {}; }
 std::optional<std::string> AudioOutput::findSinkContaining(const std::string&) { return std::nullopt; }
 bool AudioOutput::setDefaultSink(const std::string&) { return false; }
+bool AudioOutput::setVolumePercent(int) { return false; }
 bool AudioOutput::ensureCombinedSink(const std::string&, const std::string&, const std::string&) {
     return false;
 }

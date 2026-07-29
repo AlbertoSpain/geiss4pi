@@ -9,6 +9,7 @@ namespace geiss4pi {
 struct Config {
     bool firstBootDone = false;
     std::string audioOutput = "both"; // "hdmi" | "jack" | "both" (Linux only)
+    int volumePercent = 100;          // software master volume on the default sink (Linux only)
     bool directorEnabled = true;
 
     // Global animation pace multiplier (docs/presets.md#motion-speed): scales

@@ -39,6 +39,7 @@ Config Config::load(const std::string& path) {
         f >> j;
         if (j.contains("first_boot_done")) cfg.firstBootDone = j.at("first_boot_done").get<bool>();
         if (j.contains("audio_output")) cfg.audioOutput = j.at("audio_output").get<std::string>();
+        if (j.contains("volume_percent")) cfg.volumePercent = j.at("volume_percent").get<int>();
         if (j.contains("director_enabled")) cfg.directorEnabled = j.at("director_enabled").get<bool>();
         if (j.contains("motion_speed")) cfg.motionSpeed = j.at("motion_speed").get<float>();
         if (j.contains("quality")) cfg.quality = j.at("quality").get<std::string>();
@@ -55,6 +56,7 @@ bool Config::save(const std::string& path) const {
     json j;
     j["first_boot_done"] = firstBootDone;
     j["audio_output"] = audioOutput;
+    j["volume_percent"] = volumePercent;
     j["director_enabled"] = directorEnabled;
     j["motion_speed"] = motionSpeed;
     j["quality"] = quality;

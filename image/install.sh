@@ -42,6 +42,16 @@ install -d /etc/wireplumber/wireplumber.conf.d /etc/pipewire/pipewire.conf.d
 install -m 0644 "$REPO/image/wireplumber-bluez-headless.conf" \
                 "$REPO/image/wireplumber-alsa-headroom.conf" /etc/wireplumber/wireplumber.conf.d/
 install -m 0644 "$REPO/image/pipewire-appliance.conf" /etc/pipewire/pipewire.conf.d/
+
+# Realtime rlimits for the audio stack's user services (see the file's
+# comments); takes effect on the next boot's PipeWire session.
+for svc in pipewire wireplumber; do
+    cmp -s "$REPO/image/systemd-user-rt-limits.conf" \
+           "/etc/systemd/user/$svc.service.d/99-geiss4pi-rt.conf" || NEED_REBOOT=1
+    install -d "/etc/systemd/user/$svc.service.d"
+    install -m 0644 "$REPO/image/systemd-user-rt-limits.conf" \
+                    "/etc/systemd/user/$svc.service.d/99-geiss4pi-rt.conf"
+done
 install -m 0440 "$REPO/image/geiss4pi-sudoers" /etc/sudoers.d/geiss4pi
 
 install -m 0644 "$REPO/image/geiss4pi.service" "$REPO/image/geiss4pi-first-boot.service" \

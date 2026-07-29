@@ -338,6 +338,9 @@ int main(int argc, char** argv) {
     if (!AudioOutput::configureOutput(mode)) {
         std::fprintf(stderr, "Audio output routing not applied (see warnings above); using system default.\n");
     }
+    // Sinks start at 100%; restore the persisted software volume (per-sink,
+    // so it must follow every default-sink change).
+    AudioOutput::setVolumePercent(config.volumePercent);
 #endif
 
     // Quality preset: platform default, overridden by config.json's
@@ -486,6 +489,9 @@ int main(int argc, char** argv) {
         AudioOutputMode m = idx == 0 ? AudioOutputMode::Hdmi : idx == 1 ? AudioOutputMode::Jack
                                                                         : AudioOutputMode::Both;
         AudioOutput::configureOutput(m);
+        // Volume is per-sink; the sink we just switched to may still be at
+        // its 100% default.
+        AudioOutput::setVolumePercent(config.volumePercent);
 #endif
         config.audioOutput = idx == 0 ? "hdmi" : idx == 1 ? "jack" : "both";
         config.save(configPath);
@@ -508,6 +514,28 @@ int main(int argc, char** argv) {
         outputItem.onChange = outputOnChange;
         menuItems.push_back(outputItem);
     }
+#if defined(__linux__)
+    {
+        // Software master volume (Linux/appliance only -- desktop dev uses
+        // the OS mixer). 100% by default: attenuating in software costs
+        // dynamic range, so turn the amp down first and use this for couch
+        // convenience.
+        MenuItem volumeItem;
+        volumeItem.label = "Volume";
+        volumeItem.options = {"20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
+        int volumeSelected = 8;
+        for (int i = 0; i < 9; ++i) {
+            if (20 + i * 10 == config.volumePercent) volumeSelected = i;
+        }
+        volumeItem.selected = volumeSelected;
+        volumeItem.onChange = [&config, &configPath](int idx) {
+            config.volumePercent = 20 + idx * 10;
+            AudioOutput::setVolumePercent(config.volumePercent);
+            config.save(configPath);
+        };
+        menuItems.push_back(volumeItem);
+    }
+#endif
     {
         MenuItem directorItem;
         directorItem.label = "Auto Director";
