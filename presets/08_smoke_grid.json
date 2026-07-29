@@ -12,7 +12,7 @@
   "audio_mod": {"bass_to_zoom": 0.0, "treble_to_brightness": 0.4},
   "overlays": {
     "grid": {"enabled": true, "size": 26, "interval_s": 5.0},
-    "starfield": {"enabled": true, "count": 80, "speed": 0.6}
+    "starfield": {"enabled": false, "count": 80, "speed": 0.6}
   },
   "per_vertex": {
     "dx": "0.005 * sin(y * 7 + time * 0.4) * (0.4 + 0.8 * mid)",

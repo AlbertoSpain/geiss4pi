@@ -11,7 +11,7 @@
   "beat": {"flash": 0.03, "zoom_kick": 0.01, "rotate_kick": 0.0, "decay": 5.0},
   "audio_mod": {"bass_to_zoom": 0.3, "treble_to_brightness": 0.0},
   "overlays": {
-    "starfield": {"enabled": true, "count": 130, "speed": 0.9},
+    "starfield": {"enabled": false, "count": 130, "speed": 0.9},
     "comets": {"enabled": false, "count": 2, "speed": 0.22}
   },
   "per_frame": {

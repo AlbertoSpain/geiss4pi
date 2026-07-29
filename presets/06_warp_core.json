@@ -13,7 +13,7 @@
   "overlays": {
     "burst": {"enabled": true, "count": 32, "speed": 0.55},
     "chasers": {"enabled": true, "count": 8, "radius": 0.3},
-    "starfield": {"enabled": true, "count": 100, "speed": 0.85}
+    "starfield": {"enabled": false, "count": 100, "speed": 0.85}
   },
   "per_frame": {
     "rotate": "base * sin(time * 0.05)",
