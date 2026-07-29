@@ -26,6 +26,7 @@ has been validated on real hardware).
 | `pipewire-appliance.conf` | Forces a >= 1024-sample quantum: nothing here needs low latency, and fatter cycles buy scheduling slack next to a GPU-saturating renderer |
 | `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,wireplumber}.service.d/`) |
 | `security-limits-audio.conf` | PAM hard caps (`@audio` rtprio/memlock) that make the drop-in above applicable -- an unprivileged user manager cannot exceed its own hard limits (install to `/etc/security/limits.d/`) |
+| `systemd-user-audio-appliance-only.conf` | `ConditionUser=geiss4pi` drop-in for the PipeWire/WirePlumber user units *and their sockets*: an interactive SSH/console login must not socket-activate a second audio stack that fights the appliance session over ALSA devices and the BlueZ media registration (heard on hardware as A2DP cutting out the moment `pw-top`/`pactl` ran over SSH) |
 | `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
 
 ## Install / update from a checkout
@@ -96,7 +97,11 @@ in the unit):
 2. Render load on core 0 delays IRQ servicing for the UART that carries
    Bluetooth HCI, starving the radio link itself.
 
-To confirm which one you're seeing (over SSH, while music is playing and cutting):
+To confirm which one you're seeing (over SSH, while music is playing and cutting).
+NOTE: the audio session belongs to the `geiss4pi` user — plain `pw-top`/`pactl`
+from an admin login sees an empty per-user graph (and, before the
+appliance-only drop-in, would even spawn a competing stack). Target the
+appliance session explicitly:
 
 ```sh
 # Is anything NOT realtime that should be? Look for cls TS (timeshare) vs
@@ -104,9 +109,12 @@ To confirm which one you're seeing (over SSH, while music is playing and cutting
 # "geiss4pi-pipewi"):
 ps -eLo pid,tid,cls,rtprio,ni,comm | grep -Ei 'pipewire|wireplumber|geiss'
 
-# Graph health: ERR column counts xruns per node; also note the QUANT column
-# (>= 1024 is comfortable; <= 256 means something is forcing tiny cycles):
-pw-top -b -n 10
+# Graph health, in the APPLIANCE session: ERR counts xruns per node; QUANT
+# >= 1024 is comfortable, <= 256 means something is forcing tiny cycles:
+sudo XDG_RUNTIME_DIR=/run/user/$(id -u geiss4pi) pw-top -b -n 10
+
+# Same for any pactl inspection:
+sudo XDG_RUNTIME_DIR=/run/user/$(id -u geiss4pi) pactl list short sinks
 
 # Rule out thermal/undervoltage throttling (0x0 = clean):
 vcgencmd get_throttled && vcgencmd measure_temp

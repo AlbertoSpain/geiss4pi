@@ -64,6 +64,20 @@ for svc in pipewire wireplumber; do
     install -m 0644 "$REPO/image/systemd-user-rt-limits.conf" \
                     "/etc/systemd/user/$svc.service.d/99-geiss4pi-rt.conf"
 done
+# Exactly one audio session may own the devices: block PipeWire/WirePlumber
+# for every user except geiss4pi (see the file's comments -- an interactive
+# SSH/console login would socket-activate a competing stack, which fights
+# over the ALSA devices and the BlueZ media registration and audibly cuts
+# the A2DP stream).
+for unit in pipewire.service pipewire.socket pipewire-pulse.service \
+            pipewire-pulse.socket wireplumber.service; do
+    cmp -s "$REPO/image/systemd-user-audio-appliance-only.conf" \
+           "/etc/systemd/user/$unit.d/99-geiss4pi-appliance-only.conf" || NEED_REBOOT=1
+    install -d "/etc/systemd/user/$unit.d"
+    install -m 0644 "$REPO/image/systemd-user-audio-appliance-only.conf" \
+                    "/etc/systemd/user/$unit.d/99-geiss4pi-appliance-only.conf"
+done
+
 install -m 0440 "$REPO/image/geiss4pi-sudoers" /etc/sudoers.d/geiss4pi
 
 install -m 0644 "$REPO/image/geiss4pi.service" "$REPO/image/geiss4pi-first-boot.service" \
