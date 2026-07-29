@@ -777,9 +777,13 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
             s.prevPx = px;
             s.prevPy = py;
         }
-        drawPts(farPts, 0.55f, std::max(1.f, basePointSize * 0.5f));
-        drawPts(midPts, 0.95f, basePointSize);
-        drawPts(nearPts, 1.4f, basePointSize * 1.8f);
+        // Sizes deliberately fine: at low quality the internal res is 1/3 of
+        // the display, so every point comes back ~3x fatter after the
+        // bilinear upscale -- the old near-band multiplier (1.8x) read as
+        // coarse blobs on a TV. Depth is conveyed mostly by brightness.
+        drawPts(farPts, 0.5f, std::max(1.f, basePointSize * 0.4f));
+        drawPts(midPts, 0.9f, std::max(1.f, basePointSize * 0.6f));
+        drawPts(nearPts, 1.4f, basePointSize);
     }
 
     // Grid stamp: a dim lattice drawn for ONE frame every interval; from then

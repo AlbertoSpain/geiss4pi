@@ -6,14 +6,14 @@
   "mirror": "off",
   "warp": {"zoom": 0.991, "rotate": 0.003, "swirl": 0.1, "wobble": 0.15, "wobble_speed": 0.7},
   "feedback": 0.97,
-  "waveform": {"mode": "line", "amplitude": 0.5, "thickness": 2.0, "brightness": 1.0, "scale": 0.5},
+  "waveform": {"mode": "line", "amplitude": 0.5, "thickness": 2.0, "brightness": 1.0},
   "palette": {"name": "fire", "cycle_speed": 0.05},
   "beat": {"flash": 0.06, "zoom_kick": 0.012, "rotate_kick": 0.0, "decay": 6.0},
   "audio_mod": {"bass_to_zoom": 0.5, "treble_to_brightness": 0.3},
   "overlays": {
     "comets": {"enabled": false, "count": 3, "speed": 0.22},
     "grid": {"enabled": true, "size": 24, "interval_s": 8.0},
-    "starfield": {"enabled": false, "count": 90, "speed": 0.7}
+    "starfield": {"enabled": true, "count": 90, "speed": 0.7}
   },
   "per_frame": {
     "wobble": "base * (0.7 + 0.6 * energy)"
