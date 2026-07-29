@@ -106,7 +106,7 @@ void Director::update(float dt, const MusicalState& music) {
 
     // Anti-monotony (L1 v0): if nothing has changed the scene for a while,
     // land a soft transition on the next beat.
-    if (idleTimer_ > kIdleTimeoutSeconds && music.beat) {
+    if (idleTimer_ > idleTimeoutSeconds_ && music.beat) {
         applySectionChange(music);
         idleTimer_ = 0.f;
     }

@@ -19,6 +19,8 @@ public:
     void setEnabled(bool enabled) { enabled_ = enabled; }
     bool enabled() const { return enabled_; }
 
+    void setIdleTimeoutSeconds(float seconds) { idleTimeoutSeconds_ = seconds; }
+
     // Non-owning; caller keeps these alive for the Director's lifetime.
     void setMoodClassifier(MoodClassifier* classifier) { moodClassifier_ = classifier; }
     void setLlmDirector(LlmDirector* llm) { llmDirector_ = llm; }
@@ -35,9 +37,10 @@ private:
 
     int lastPresetIndex_ = -1;
     float idleTimer_ = 0.f;
-    // Anti-monotony window before the director forces a preset change (40s:
-    // 60 felt too static on the couch, much shorter gets frantic).
-    static constexpr float kIdleTimeoutSeconds = 40.f;
+    // Anti-monotony window before the director forces a preset change, when
+    // no section change fires first. User-tunable from the menu ("Preset
+    // Interval", persisted as preset_interval_s in Config).
+    float idleTimeoutSeconds_ = 20.f;
 
     // Section-change detection (novelty spike vs. adaptive threshold), same
     // shape as beat detection in Analyzer -- see docs/ai-director.md#level-1.

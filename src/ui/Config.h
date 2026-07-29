@@ -12,6 +12,12 @@ struct Config {
     int volumePercent = 100;          // software master volume on the default sink (Linux only)
     bool directorEnabled = true;
 
+    // Anti-monotony window (seconds): how long the director lets a preset
+    // sit before forcing a change, when no musical section change fires
+    // first (menu: "Preset Interval"). 20 by default -- 40 read as too
+    // static on the couch.
+    int presetIntervalSeconds = 20;
+
     // Global animation pace multiplier (docs/presets.md#motion-speed): scales
     // every motion source (warp zoom/rotate, shader animation time, overlays,
     // palette cycling) without changing any preset's character. 1.0 = preset

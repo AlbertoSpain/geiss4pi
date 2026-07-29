@@ -528,6 +528,7 @@ int main(int argc, char** argv) {
     }
     Director director(scene);
     director.setEnabled(config.directorEnabled);
+    director.setIdleTimeoutSeconds(static_cast<float>(config.presetIntervalSeconds));
 
     // Level 2: heuristic mood classifier (placeholder for a future TFLite
     // model -- see docs/ai-director.md#level-2). Always attached; it only
@@ -653,6 +654,29 @@ int main(int argc, char** argv) {
         directorItem.selected = directorSelected;
         directorItem.onChange = directorOnChange;
         menuItems.push_back(directorItem);
+    }
+    {
+        // Ceiling on how long the Auto Director lets a preset sit before
+        // forcing a change; a detected section change in the music still
+        // switches earlier (Director.cpp novelty detector).
+        static const int kIntervalValues[] = {5, 10, 15, 20, 30};
+        MenuItem intervalItem;
+        intervalItem.label = "Preset Interval";
+        intervalItem.options = {"5s", "10s", "15s", "20s", "30s"};
+        int intervalSelected = 0;
+        for (int i = 1; i < 5; ++i) {
+            if (std::abs(kIntervalValues[i] - config.presetIntervalSeconds) <
+                std::abs(kIntervalValues[intervalSelected] - config.presetIntervalSeconds)) {
+                intervalSelected = i;
+            }
+        }
+        intervalItem.selected = intervalSelected;
+        intervalItem.onChange = [&director, &config, &configPath](int idx) {
+            config.presetIntervalSeconds = kIntervalValues[idx];
+            director.setIdleTimeoutSeconds(static_cast<float>(config.presetIntervalSeconds));
+            config.save(configPath);
+        };
+        menuItems.push_back(intervalItem);
     }
     {
         // Global animation pace. The shader clock and the per-frame warp
