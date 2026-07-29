@@ -584,28 +584,22 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         }
     }
 
-    // --- Comets: a few bright heads cruising across the screen on gently
-    // curving paths; the warp feedback draws their tails for free. The pool
-    // resizes to the preset's count; leavers respawn at a random edge aiming
-    // roughly back across the screen.
+    // --- Comets: thin bright heads carried by the same outward journey flow
+    // as the smoke -- born near the center, drifting radially out on a gentle
+    // spiral; the warp feedback draws their tails for free. (They used to
+    // cruise across the screen on random curving paths, which read as
+    // foreign bodies fighting the expansion rather than riding it.)
     auto frand = [] { return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX); };
     if (params.cometsEnabled) {
         size_t want = static_cast<size_t>(std::clamp(params.cometCount, 1, 16));
         auto spawnComet = [&]() {
             Comet c;
-            int side = std::rand() % 4;
-            float u = frand() * 2.f - 1.f;
-            switch (side) {
-                case 0: c.x = -1.1f; c.y = u; break;
-                case 1: c.x = 1.1f; c.y = u; break;
-                case 2: c.x = u; c.y = -1.1f; break;
-                default: c.x = u; c.y = 1.1f; break;
-            }
-            // Aim at a random point well inside the screen so every comet
-            // actually crosses instead of grazing a corner.
-            float tx = (frand() - 0.5f) * 0.8f, ty = (frand() - 0.5f) * 0.8f;
-            c.heading = std::atan2(ty - c.y, tx - c.x);
-            c.turn = (frand() - 0.5f) * 0.5f; // rad/s of gentle curvature
+            float ang = frand() * 2.f * 3.14159265f;
+            float r = 0.05f + frand() * 0.15f;
+            c.x = std::cos(ang) * r * aspect;
+            c.y = std::sin(ang) * r;
+            c.heading = ang; // radially outward, like everything else
+            c.turn = (frand() - 0.5f) * 0.25f; // gentle spiral drift, rad/s
             c.hue = frand();
             return c;
         };
@@ -616,7 +610,7 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
             c.heading += c.turn * dt;
             c.x += std::cos(c.heading) * speed * dt * aspect;
             c.y += std::sin(c.heading) * speed * dt;
-            if (c.x < -1.25f || c.x > 1.25f || c.y < -1.25f || c.y > 1.25f) c = spawnComet();
+            if (c.x < -1.15f || c.x > 1.15f || c.y < -1.15f || c.y > 1.15f) c = spawnComet();
         }
     }
 
@@ -674,10 +668,10 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     };
     float basePointSize = std::max(2.f, static_cast<float>(internalH_) / 180.f);
 
-    // Main bright group: bursts + chasers + comet heads, as (x, y, t) with t
-    // picking the palette color.
+    // Main bright group: bursts + chasers, as (x, y, t) with t picking the
+    // palette color.
     std::vector<float> pts;
-    pts.reserve((burstPool_.size() + comets_.size() * 2 + 64) * 3);
+    pts.reserve((burstPool_.size() + 64) * 3);
     for (const auto& bp : burstPool_) {
         pts.push_back(bp.x);
         pts.push_back(bp.y);
@@ -697,18 +691,21 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
             pts.push_back(static_cast<float>(i) / static_cast<float>(n));
         }
     }
-    if (params.cometsEnabled) {
-        for (const auto& c : comets_) {
-            // Two stacked points double the head's additive brightness so it
-            // reads hotter than its own trail.
-            for (int k = 0; k < 2; ++k) {
-                pts.push_back(c.x);
-                pts.push_back(c.y);
-                pts.push_back(c.hue);
-            }
-        }
-    }
     drawPts(pts, 1.f, basePointSize);
+
+    // Comet heads get their own draw at a smaller size: a single thin point
+    // whose trail smears into a fine filament, instead of the fat doubled
+    // head that used to dominate low internal resolutions.
+    if (params.cometsEnabled && !comets_.empty()) {
+        std::vector<float> cometPts;
+        cometPts.reserve(comets_.size() * 3);
+        for (const auto& c : comets_) {
+            cometPts.push_back(c.x);
+            cometPts.push_back(c.y);
+            cometPts.push_back(c.hue);
+        }
+        drawPts(cometPts, 0.85f, std::max(1.f, basePointSize * 0.6f));
+    }
 
     // Starfield in three depth bands: nearer stars bigger and brighter --
     // per-draw uniforms are the only size/brightness lever we have.
