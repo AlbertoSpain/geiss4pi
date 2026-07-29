@@ -262,6 +262,17 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     solidProgram_ = linkProgram(quadVert.c_str(), solidFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
     waveformProgram_ = linkProgram(waveVert.c_str(), waveFrag.c_str(), {{0, "aPosT"}});
 
+    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
+        effectUniforms_[i] = cacheEffectUniforms(effectPrograms_[i]);
+    }
+    meshWarpUniforms_ = cacheEffectUniforms(meshWarpProgram_);
+    waveUniforms_.paletteIndex = glGetUniformLocation(waveformProgram_, "paletteIndex");
+    waveUniforms_.paletteCyclePhase = glGetUniformLocation(waveformProgram_, "paletteCyclePhase");
+    waveUniforms_.brightness = glGetUniformLocation(waveformProgram_, "brightness");
+    waveUniforms_.pointSize = glGetUniformLocation(waveformProgram_, "pointSize");
+    presentTexLoc_ = glGetUniformLocation(presentProgram_, "tex");
+    solidColorLoc_ = glGetUniformLocation(solidProgram_, "color");
+
     return true;
 }
 
@@ -295,25 +306,55 @@ void Renderer::drawFullscreenQuad() {
 #endif
 }
 
-void Renderer::setEffectUniforms(unsigned program, const RenderParams& p, float time) {
-    glUniform1i(glGetUniformLocation(program, "prevTex"), 0);
-    glUniform1i(glGetUniformLocation(program, "spectrumTex"), 1);
-    glUniform1f(glGetUniformLocation(program, "time"), time);
-    glUniform1f(glGetUniformLocation(program, "zoom"), p.zoom);
-    glUniform1f(glGetUniformLocation(program, "rotate"), p.rotate);
-    glUniform1f(glGetUniformLocation(program, "swirl"), p.swirl);
-    glUniform1f(glGetUniformLocation(program, "wobble"), p.wobble);
-    glUniform1f(glGetUniformLocation(program, "wobbleSpeed"), p.wobbleSpeed);
-    glUniform1f(glGetUniformLocation(program, "feedback"), p.feedback);
-    glUniform1f(glGetUniformLocation(program, "density"), p.density);
-    glUniform1i(glGetUniformLocation(program, "mirrorMode"), p.mirror);
-    glUniform1i(glGetUniformLocation(program, "paletteIndex"), p.paletteIndex);
-    glUniform1f(glGetUniformLocation(program, "paletteCyclePhase"), p.paletteCyclePhase);
-    glUniform1f(glGetUniformLocation(program, "bass"), p.bass);
-    glUniform1f(glGetUniformLocation(program, "mid"), p.mid);
-    glUniform1f(glGetUniformLocation(program, "treble"), p.treble);
-    glUniform1f(glGetUniformLocation(program, "energy"), p.energy);
-    glUniform1f(glGetUniformLocation(program, "beatImpulse"), p.beatImpulse);
+Renderer::EffectUniforms Renderer::cacheEffectUniforms(unsigned program) {
+    EffectUniforms u;
+    u.prevTex = glGetUniformLocation(program, "prevTex");
+    u.spectrumTex = glGetUniformLocation(program, "spectrumTex");
+    u.time = glGetUniformLocation(program, "time");
+    u.zoom = glGetUniformLocation(program, "zoom");
+    u.rotate = glGetUniformLocation(program, "rotate");
+    u.swirl = glGetUniformLocation(program, "swirl");
+    u.wobble = glGetUniformLocation(program, "wobble");
+    u.wobbleSpeed = glGetUniformLocation(program, "wobbleSpeed");
+    u.feedback = glGetUniformLocation(program, "feedback");
+    u.density = glGetUniformLocation(program, "density");
+    u.mirrorMode = glGetUniformLocation(program, "mirrorMode");
+    u.paletteIndex = glGetUniformLocation(program, "paletteIndex");
+    u.paletteCyclePhase = glGetUniformLocation(program, "paletteCyclePhase");
+    u.bass = glGetUniformLocation(program, "bass");
+    u.mid = glGetUniformLocation(program, "mid");
+    u.treble = glGetUniformLocation(program, "treble");
+    u.energy = glGetUniformLocation(program, "energy");
+    u.beatImpulse = glGetUniformLocation(program, "beatImpulse");
+    u.journeyCtr = glGetUniformLocation(program, "journeyCtr");
+    return u;
+}
+
+void Renderer::setEffectUniforms(const EffectUniforms& u, const RenderParams& p, float time) {
+    glUniform1i(u.prevTex, 0);
+    glUniform1i(u.spectrumTex, 1);
+    glUniform1f(u.time, time);
+    glUniform1f(u.zoom, p.zoom);
+    glUniform1f(u.rotate, p.rotate);
+    glUniform1f(u.swirl, p.swirl);
+    glUniform1f(u.wobble, p.wobble);
+    glUniform1f(u.wobbleSpeed, p.wobbleSpeed);
+    glUniform1f(u.feedback, p.feedback);
+    glUniform1f(u.density, p.density);
+    glUniform1i(u.mirrorMode, p.mirror);
+    glUniform1i(u.paletteIndex, p.paletteIndex);
+    glUniform1f(u.paletteCyclePhase, p.paletteCyclePhase);
+    glUniform1f(u.bass, p.bass);
+    glUniform1f(u.mid, p.mid);
+    glUniform1f(u.treble, p.treble);
+    glUniform1f(u.energy, p.energy);
+    glUniform1f(u.beatImpulse, p.beatImpulse);
+    // The journey center is a per-frame constant (a function of `time` only):
+    // evaluated here once instead of per pixel in the shader. Must stay
+    // formula-identical to the old GLSL journeyCenter() in Shaders.h.
+    float ctrX = 0.5f + (std::sin(time * 0.13f) + 0.5f * std::sin(time * 0.047f)) * 0.06f;
+    float ctrY = 0.5f + (std::cos(time * 0.17f) + 0.5f * std::cos(time * 0.059f)) * 0.06f;
+    glUniform2f(u.journeyCtr, ctrX, ctrY);
 }
 
 void Renderer::renderFrame(const RenderParams& params, const std::vector<float>& waveform,
@@ -348,7 +389,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glBindTexture(GL_TEXTURE_2D, prevTex);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, spectrumTex_);
-    setEffectUniforms(effectProgram, params, time);
+    setEffectUniforms(meshWarp ? meshWarpUniforms_ : effectUniforms_[effectIdx], params, time);
     if (meshWarp) {
         drawWarpMesh(params);
     } else {
@@ -359,7 +400,8 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     if (params.waveformMode != 3) { // 3 == "none"
         size_t n = waveform.size();
         size_t stride = std::max<size_t>(1, n / kWaveformPoints);
-        std::vector<float> verts;
+        std::vector<float>& verts = waveVertsScratch_;
+        verts.clear();
         verts.reserve(kWaveformPoints * 3);
         size_t count = 0;
         for (size_t i = 0; i + stride <= n && count < kWaveformPoints; i += stride, ++count) {
@@ -392,7 +434,8 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         // offset is scaled by internalH_/internalW_ so thickness stays
         // isotropic in pixels despite the asymmetric clip-to-pixel mapping.
         bool ribbon = params.waveformMode != 2;
-        std::vector<float> ribbonVerts;
+        std::vector<float>& ribbonVerts = ribbonScratch_;
+        ribbonVerts.clear();
         if (ribbon && count >= 2) {
             float hw = std::max(1.f, params.waveformThickness) * (2.f / static_cast<float>(internalH_)) * 0.5f;
             float aspect = static_cast<float>(internalH_) / static_cast<float>(internalW_);
@@ -425,11 +468,10 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE); // additive
         glUseProgram(waveformProgram_);
-        glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
-        glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
-        glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), params.waveformBrightness);
-        glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"),
-                    std::max(2.f, params.waveformThickness * 2.f));
+        glUniform1i(waveUniforms_.paletteIndex, params.paletteIndex);
+        glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase);
+        glUniform1f(waveUniforms_.brightness, params.waveformBrightness);
+        glUniform1f(waveUniforms_.pointSize, std::max(2.f, params.waveformThickness * 2.f));
 #if GEISS4PI_GL_CORE
         glBindVertexArray(waveVao_);
 #endif
@@ -464,7 +506,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glUseProgram(presentProgram_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
-    glUniform1i(glGetUniformLocation(presentProgram_, "tex"), 0);
+    glUniform1i(presentTexLoc_, 0);
     drawFullscreenQuad();
 
     // --- Beat flash: additive fullscreen white quad, drawn straight to the
@@ -481,7 +523,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
         glUseProgram(solidProgram_);
-        glUniform3f(glGetUniformLocation(solidProgram_, "color"), params.flash, params.flash, params.flash);
+        glUniform3f(solidColorLoc_, params.flash, params.flash, params.flash);
         drawFullscreenQuad();
         glDisable(GL_BLEND);
     }
@@ -649,8 +691,8 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     glUseProgram(waveformProgram_);
-    glUniform1i(glGetUniformLocation(waveformProgram_, "paletteIndex"), params.paletteIndex);
-    glUniform1f(glGetUniformLocation(waveformProgram_, "paletteCyclePhase"), params.paletteCyclePhase);
+    glUniform1i(waveUniforms_.paletteIndex, params.paletteIndex);
+    glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase);
 #if GEISS4PI_GL_CORE
     glBindVertexArray(waveVao_);
 #endif
@@ -660,8 +702,8 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     auto drawPts = [&](const std::vector<float>& pts, float brightness, float pointSize) {
         size_t drawCount = std::min(pts.size() / 3, waveCapacity_);
         if (drawCount == 0) return;
-        glUniform1f(glGetUniformLocation(waveformProgram_, "brightness"), brightness);
-        glUniform1f(glGetUniformLocation(waveformProgram_, "pointSize"), pointSize);
+        glUniform1f(waveUniforms_.brightness, brightness);
+        glUniform1f(waveUniforms_.pointSize, pointSize);
         glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(drawCount * 3 * sizeof(float)),
                         pts.data());
         glDrawArrays(GL_POINTS, 0, static_cast<int>(drawCount));
@@ -670,7 +712,8 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
 
     // Main bright group: bursts + chasers, as (x, y, t) with t picking the
     // palette color.
-    std::vector<float> pts;
+    std::vector<float>& pts = overlayPtsScratch_;
+    pts.clear();
     pts.reserve((burstPool_.size() + 64) * 3);
     for (const auto& bp : burstPool_) {
         pts.push_back(bp.x);
@@ -697,7 +740,9 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     // whose trail smears into a fine filament, instead of the fat doubled
     // head that used to dominate low internal resolutions.
     if (params.cometsEnabled && !comets_.empty()) {
-        std::vector<float> cometPts;
+        // pts has already been uploaded and drawn; reuse its storage.
+        std::vector<float>& cometPts = pts;
+        cometPts.clear();
         cometPts.reserve(comets_.size() * 3);
         for (const auto& c : comets_) {
             cometPts.push_back(c.x);
@@ -711,7 +756,10 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     // per-draw uniforms are the only size/brightness lever we have.
     if (params.starfieldEnabled && !stars_.empty()) {
         // (farPts/nearPts, not far/near: those are macros on Windows.)
-        std::vector<float> farPts, midPts, nearPts;
+        std::vector<float>&farPts = farPtsScratch_, &midPts = midPtsScratch_, &nearPts = nearPtsScratch_;
+        farPts.clear();
+        midPts.clear();
+        nearPts.clear();
         for (size_t i = 0; i < stars_.size(); ++i) {
             Star& s = stars_[i];
             float px = (s.x / s.z) * aspect;
@@ -742,7 +790,9 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         int n = std::clamp(params.gridSize, 4, 36);
         float jx = (frand() - 0.5f) * 0.08f, jy = (frand() - 0.5f) * 0.08f;
         float hue = std::fmod(time * 0.03f, 1.f);
-        std::vector<float> grid;
+        // Rare (once per interval, seconds apart) -- reuse the pts scratch.
+        std::vector<float>& grid = pts;
+        grid.clear();
         grid.reserve(static_cast<size_t>(n) * n * 3);
         for (int gy = 0; gy < n; ++gy) {
             for (int gx = 0; gx < n; ++gx) {

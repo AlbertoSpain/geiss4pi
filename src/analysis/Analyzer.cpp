@@ -15,7 +15,26 @@ constexpr float kRefractorySeconds = 0.2f;
 constexpr size_t kMaxBeatHistory = 16;
 } // namespace
 
-Analyzer::Analyzer(RingBuffer& ring) : ring_(ring) { waveform_.resize(kWindowSize, 0.f); }
+Analyzer::Analyzer(RingBuffer& ring) : ring_(ring) {
+    waveform_.resize(kWindowSize, 0.f);
+    fftScratch_.resize(kWindowSize);
+
+    hannWindow_.resize(kWindowSize);
+    for (size_t i = 0; i < kWindowSize; ++i) {
+        hannWindow_[i] = 0.5f - 0.5f * std::cos(2.f * static_cast<float>(M_PI) * i / (kWindowSize - 1));
+    }
+
+    // Log-spaced bin ranges for the coarse spectrum: ~40 Hz to ~16 kHz.
+    const float fMin = 40.f, fMax = 16000.f;
+    const size_t half = kWindowSize / 2;
+    for (size_t b = 0; b < kSpectrumBins; ++b) {
+        float f0 = fMin * std::pow(fMax / fMin, static_cast<float>(b) / kSpectrumBins);
+        float f1 = fMin * std::pow(fMax / fMin, static_cast<float>(b + 1) / kSpectrumBins);
+        size_t bin0 = std::max<size_t>(1, static_cast<size_t>(f0 * kWindowSize / kSampleRate));
+        size_t bin1 = std::min(half, std::max(bin0 + 1, static_cast<size_t>(f1 * kWindowSize / kSampleRate)));
+        spectrumBinRanges_[b] = {bin0, bin1};
+    }
+}
 
 Analyzer::~Analyzer() { stop(); }
 
@@ -29,9 +48,9 @@ void Analyzer::stop() {
     if (thread_.joinable()) thread_.join();
 }
 
-std::vector<float> Analyzer::waveformSnapshot() const {
+void Analyzer::waveformSnapshot(std::vector<float>& out) const {
     std::lock_guard<std::mutex> lock(waveMutex_);
-    return waveform_;
+    out.assign(waveform_.begin(), waveform_.end());
 }
 
 std::array<float, Analyzer::kSpectrumBins> Analyzer::spectrumSnapshot() const {
@@ -62,11 +81,9 @@ void Analyzer::run() {
 }
 
 void Analyzer::processWindow(const std::vector<float>& window) {
-    std::vector<std::complex<float>> spectrum(kWindowSize);
+    std::vector<std::complex<float>>& spectrum = fftScratch_;
     for (size_t i = 0; i < kWindowSize; ++i) {
-        // Hann window.
-        float w = 0.5f - 0.5f * std::cos(2.f * static_cast<float>(M_PI) * i / (kWindowSize - 1));
-        spectrum[i] = std::complex<float>(window[i] * w, 0.f);
+        spectrum[i] = std::complex<float>(window[i] * hannWindow_[i], 0.f);
     }
     fft(spectrum);
 
@@ -87,12 +104,8 @@ void Analyzer::processWindow(const std::vector<float>& window) {
     // ~40 Hz to ~16 kHz, each the average magnitude of its frequency range.
     std::array<float, kSpectrumBins> bins{};
     {
-        const float fMin = 40.f, fMax = 16000.f;
         for (size_t b = 0; b < kSpectrumBins; ++b) {
-            float f0 = fMin * std::pow(fMax / fMin, static_cast<float>(b) / kSpectrumBins);
-            float f1 = fMin * std::pow(fMax / fMin, static_cast<float>(b + 1) / kSpectrumBins);
-            size_t bin0 = std::max<size_t>(1, static_cast<size_t>(f0 * kWindowSize / kSampleRate));
-            size_t bin1 = std::min(half, std::max(bin0 + 1, static_cast<size_t>(f1 * kWindowSize / kSampleRate)));
+            auto [bin0, bin1] = spectrumBinRanges_[b];
             float sum = 0.f;
             for (size_t bin = bin0; bin < bin1; ++bin) sum += std::abs(spectrum[bin]) / static_cast<float>(kWindowSize);
             float avg = sum / static_cast<float>(bin1 - bin0);

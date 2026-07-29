@@ -706,6 +706,7 @@ int main(int argc, char** argv) {
 
     auto lastTime = std::chrono::steady_clock::now();
     float clock = 0.f;
+    std::vector<float> waveSnapshot; // reused across frames (see Analyzer::waveformSnapshot)
     float hudTimer = 0.f;
     std::string hudLine1, hudLine2;
     bool running = true;
@@ -811,7 +812,8 @@ int main(int argc, char** argv) {
         }
 
         renderer.resize(glContext.width(), glContext.height());
-        renderer.renderFrame(scene.renderParams(), analyzer.waveformSnapshot(), analyzer.spectrumSnapshot(), clock);
+        analyzer.waveformSnapshot(waveSnapshot);
+        renderer.renderFrame(scene.renderParams(), waveSnapshot, analyzer.spectrumSnapshot(), clock);
 
         if (control.hudVisible()) {
             hudTimer += dt;

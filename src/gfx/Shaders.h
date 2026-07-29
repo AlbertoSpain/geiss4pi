@@ -62,8 +62,17 @@ vec2 foldUv(vec2 uv, int mode) {
 }
 )GLSL";
 
+// Sine-free hash (Dave Hoskins' "hash without sine", public domain). The
+// classic fract(sin(dot)*43758) hash costs a full sin() per call -- on the
+// Pi's VideoCore IV sin() lowers to a multi-instruction polynomial, and the
+// turbulence path calls this up to 16x per pixel, so the transcendental was
+// a real per-pixel hotspot (and its precision degrades with large args).
 inline const char* kHashFn = R"GLSL(
-float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
 )GLSL";
 
 // Multiplicative feedback decay with a subtractive floor. Pure multiplication
@@ -113,11 +122,12 @@ vec2 turbulenceUv(vec2 p, float t) {
 // (the warp effect layers its richer swirl/wobble field on the same center,
 // so switching effects never jumps). Requires kHashFn + kNoiseFn and the
 // shared effect uniforms before it in the concatenation.
+// journeyCenter depends only on `time` (constant per frame), so the two-tone
+// Lissajous is evaluated once per frame on the CPU (Renderer::journeyCenter,
+// which must stay formula-identical) and fed in as the journeyCtr uniform --
+// it used to cost 4 transcendentals per pixel for a per-frame constant.
 inline const char* kJourneyFn = R"GLSL(
-vec2 journeyCenter(float t) {
-    return vec2(0.5) + vec2(sin(t * 0.13) + 0.5 * sin(t * 0.047),
-                            cos(t * 0.17) + 0.5 * cos(t * 0.059)) * 0.06;
-}
+vec2 journeyCenter(float t) { return journeyCtr; }
 vec2 journeyUv(vec2 uv, float t) {
     vec2 center = journeyCenter(t);
     vec2 c = uv - center;
@@ -297,6 +307,7 @@ uniform float mid;
 uniform float treble;
 uniform float energy;
 uniform float beatImpulse;
+uniform vec2 journeyCtr;
 in vec2 vUv;
 out vec4 fragColor;
 )GLSL";
@@ -320,6 +331,7 @@ uniform float mid;
 uniform float treble;
 uniform float energy;
 uniform float beatImpulse;
+uniform vec2 journeyCtr;
 varying vec2 vUv;
 )GLSL";
 
@@ -375,10 +387,12 @@ void main() {
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0) * spin;
     float rr = r * zoom;
     vec2 warped = vec2(cos(ang), sin(ang)) * rr + center;
-    // Enhanced multi-layer turbulence for richer organic motion
+    // Single-octave turbulence on the ES/Pi path: the second fine-detail
+    // octave (uv * 8.5) is not resolvable at the appliance's reduced internal
+    // resolutions and costs another 8 hashes per pixel (the Core/desktop
+    // shader keeps both octaves).
     vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
-    vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
-    warped += turb1 + turb2;
+    warped += turb1;
     vec3 col = texture2D(prevTex, warped).rgb;
     // Slightly increased feedback (0.95-0.99) for richer trails, with bass boost
     float enhancedFeedback = mix(feedback, 1.0, bass * 0.04);

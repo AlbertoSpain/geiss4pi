@@ -126,6 +126,23 @@ If drops persist with the updated unit, retest with a lower render load
 memory bandwidth / IRQ latency and the internal resolution should stay lower
 on the 3B+.
 
+**On a 1080p TV, also cap the video mode at 720p.** The GPU and CPU share the
+Pi's SDRAM bandwidth, and at 1080p both the present pass (the fullscreen
+upscale blit, every frame) and the display scanout DMA itself burn ~2.3x the
+bandwidth of 720p — a constant drain that competes with the audio threads
+regardless of the Quality setting (the internal render resolution also derives
+from the display mode, so Low becomes 424x240 instead of 640x360). The picture
+difference on a TV across the room is negligible for this content (smooth
+glows; the bilinear upscale reads as intentional blur). With the KMS driver
+the mode is forced on the kernel command line — append to the single line of
+`/boot/firmware/cmdline.txt` (older images: `/boot/cmdline.txt`):
+
+```
+video=HDMI-A-1:1280x720@60D
+```
+
+and reboot. Revert by removing the token.
+
 **Confirmed on real hardware (Pi 3B+, 2026-07)**: with the RT/affinity unit in
 place, `pw-top` showed the graph itself healthy (all BUSY in the µs range,
 `geiss4pi-capture` at ERR=0) but the **vc4 HDMI sink accumulating xruns

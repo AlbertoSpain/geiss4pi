@@ -5,9 +5,11 @@
 
 #include <array>
 #include <atomic>
+#include <complex>
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace geiss4pi {
@@ -28,7 +30,10 @@ public:
     void stop();
 
     MusicalState state() const { return state_.read(); }
-    std::vector<float> waveformSnapshot() const;
+    // Fills a caller-owned buffer (reused across frames) instead of returning
+    // a fresh vector: this runs once per rendered frame, and an 8 KB
+    // allocation per frame is avoidable churn on the Pi.
+    void waveformSnapshot(std::vector<float>& out) const;
     std::array<float, kSpectrumBins> spectrumSnapshot() const;
 
 private:
@@ -38,6 +43,13 @@ private:
     RingBuffer& ring_;
     std::thread thread_;
     std::atomic<bool> running_{false};
+
+    // Constant per-window data, precomputed once in the constructor (they
+    // were being recomputed ~43x/s): Hann coefficients, the log-spaced
+    // FFT-bin range per spectrum bin, and the FFT work buffer.
+    std::vector<float> hannWindow_;
+    std::array<std::pair<size_t, size_t>, kSpectrumBins> spectrumBinRanges_;
+    std::vector<std::complex<float>> fftScratch_;
 
     SeqLock<MusicalState> state_;
 

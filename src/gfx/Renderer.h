@@ -41,12 +41,28 @@ public:
     int internalHeightForTests() const { return internalH_; }
 
 private:
+    // Uniform locations resolved once at link time: glGetUniformLocation is a
+    // per-call string lookup inside the driver, and the render loop used to
+    // issue ~30 of them per frame -- pure CPU overhead on the Pi. A location
+    // of -1 (uniform absent from that program) is silently ignored by
+    // glUniform*, so one cache struct covers every effect program.
+    struct EffectUniforms {
+        int prevTex = -1, spectrumTex = -1, time = -1, zoom = -1, rotate = -1, swirl = -1,
+            wobble = -1, wobbleSpeed = -1, feedback = -1, density = -1, mirrorMode = -1,
+            paletteIndex = -1, paletteCyclePhase = -1, bass = -1, mid = -1, treble = -1,
+            energy = -1, beatImpulse = -1, journeyCtr = -1;
+    };
+    struct WaveUniforms {
+        int paletteIndex = -1, paletteCyclePhase = -1, brightness = -1, pointSize = -1;
+    };
+
     unsigned compileShader(unsigned type, const char* src);
     unsigned linkProgram(const char* vertSrc, const char* fragSrc,
                          std::initializer_list<std::pair<int, const char*>> attribs);
     void createFbo(unsigned& fbo, unsigned& tex, int w, int h);
     void drawFullscreenQuad();
-    void setEffectUniforms(unsigned program, const RenderParams& params, float time);
+    EffectUniforms cacheEffectUniforms(unsigned program);
+    void setEffectUniforms(const EffectUniforms& u, const RenderParams& params, float time);
 
     // Warp mesh (docs/workplan.md#A7.3): evaluates the active presets'
     // per-vertex equations on the coarse grid and draws it in place of the
@@ -134,6 +150,17 @@ private:
     unsigned presentProgram_ = 0;
     unsigned waveformProgram_ = 0;
     unsigned solidProgram_ = 0;
+
+    EffectUniforms effectUniforms_[static_cast<int>(EffectType::Count)];
+    EffectUniforms meshWarpUniforms_;
+    WaveUniforms waveUniforms_;
+    int presentTexLoc_ = -1;
+    int solidColorLoc_ = -1;
+
+    // Per-frame scratch buffers, reused across frames (clear() keeps the
+    // capacity) so the render loop does no steady-state heap allocation.
+    std::vector<float> waveVertsScratch_, ribbonScratch_, overlayPtsScratch_;
+    std::vector<float> farPtsScratch_, midPtsScratch_, nearPtsScratch_;
 };
 
 } // namespace geiss4pi
