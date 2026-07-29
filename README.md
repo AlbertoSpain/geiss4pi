@@ -73,10 +73,11 @@ cmake --build build -j
 ./build/geiss4pi --audio pipewire     # Linux only: whatever plays on the default sink
 ```
 
-`--quality low|medium|high` picks the internal render resolution as a fraction of the
-actual display mode (1/3, 1/2, or native capped at 1080p), so the upscale is an exact
-integer factor and presents pixel-sharp (NEAREST) instead of bilinear-blurred. Defaults:
-`high` on desktop, `medium` on the Pi (e.g. 960×540 → 1920×1080 at 2x).
+`"quality": "low|medium|high"` (config.json, or `--quality` for one run) picks the
+internal render resolution as a fraction of the actual display mode (1/3, 1/2, or
+native capped at 1080p). The upscale is always bilinear, so lower settings look
+softly blurred, never pixelated. Defaults: `high` on desktop, `medium` on the Pi
+(e.g. 960×540 → 1920×1080).
 
 Live controls: `1`-`9` presets, `Space` random, arrows zoom/rotate, `W`/`S` feedback,
 `F` flash, `C` palette, `V` waveform, `E` effect type, `K` mirror, `[`/`]` density, `A`

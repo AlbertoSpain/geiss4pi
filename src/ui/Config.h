@@ -18,6 +18,15 @@ struct Config {
     // trance-like drift.
     float motionSpeed = 0.7f;
 
+    // Internal render resolution preset: "low" (1/3 of the display mode),
+    // "medium" (1/2), "high" (native, capped at 1080p). Empty = platform
+    // default (high on desktop, medium on the Pi). The present pass always
+    // upscales with bilinear filtering, so lower settings look softly
+    // blurred rather than pixelated -- on the 3B+ prefer lowering this over
+    // dropping audio (see image/README.md#troubleshooting). The --quality
+    // CLI flag overrides this for one run.
+    std::string quality;
+
     // Level 3 director (docs/ai-director.md#level-3): disabled by default.
     // Never fatal if misconfigured -- see director/LlmDirector.h.
     bool llmEnabled = false;

@@ -182,6 +182,15 @@ factor, and present with NEAREST filtering when it is.
 crisper than before (pixel edges, not blur). `--quality high/low` still work; window
 resizing on desktop doesn't crash and keeps rendering.
 
+**Amended after hardware testing**: the NEAREST integer-scale path was removed —
+on the real appliance, sharp pixel blocks read as *low quality* while a soft
+bilinear blur reads as intentional, and taste feedback was explicit: lower
+resolution is acceptable *as long as it blurs, never pixelates*. The present
+pass now always upscales with bilinear filtering, and `quality` became a
+persistent `config.json` key (the appliance service runs with no CLI args;
+`--quality` still overrides for one run). This makes `low` the recommended
+setting on the 3B+ whenever GPU/CPU load threatens the audio pipeline.
+
 ## A4 — Waveform thickness without glLineWidth
 
 **Goal**: `glLineWidth(params.waveformThickness)` (`Renderer.cpp:296`) silently

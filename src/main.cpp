@@ -323,20 +323,23 @@ int main(int argc, char** argv) {
     }
 #endif
 
-    // Parse quality preset
+    // Quality preset: platform default, overridden by config.json's
+    // "quality" (the persistent knob -- the appliance service runs with no
+    // CLI args), overridden by --quality for a one-off run.
     std::string qualityMode =
 #if GEISS4PI_GL_CORE
         "high";  // Desktop: default to full resolution
 #else
         "medium";  // Pi: default to balanced
 #endif
+    if (!config.quality.empty()) qualityMode = config.quality;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
             qualityMode = argv[++i];
         }
     }
     if (qualityMode != "low" && qualityMode != "medium" && qualityMode != "high") {
-        std::fprintf(stderr, "Unknown --quality '%s' (use: low, medium, high)\n", qualityMode.c_str());
+        std::fprintf(stderr, "Unknown quality '%s' (use: low, medium, high)\n", qualityMode.c_str());
         qualityMode = "medium";
     }
 
@@ -351,12 +354,11 @@ int main(int argc, char** argv) {
     // SDL_GL_SwapWindow blocks forever, so the target frame is never reached.
     if (!screenshotPath.empty()) SDL_GL_SetSwapInterval(0);
 
-    // Derive the internal resolution from the *actual* display mode so the
-    // present upscale is an exact integer factor whenever possible (under
+    // Derive the internal resolution from the *actual* display mode (under
     // kmsdrm on the Pi, SDL goes fullscreen at the display's mode regardless
-    // of the 1280x720 requested above). Non-integer factors get bilinear
-    // upscale as before; integer factors present pixel-sharp (Renderer picks
-    // NEAREST). Dimensions are rounded down to a multiple of 4 to keep FBO
+    // of the 1280x720 requested above). The present upscale is always
+    // bilinear -- lower quality reads as a soft blur, never visible pixel
+    // blocks. Dimensions are rounded down to a multiple of 4 to keep FBO
     // rows friendly. docs/workplan.md#A3.
     int internalW = glContext.width(), internalH = glContext.height();
     if (qualityMode == "low") {
