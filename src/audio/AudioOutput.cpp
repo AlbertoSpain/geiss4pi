@@ -92,10 +92,19 @@ bool AudioOutput::setDefaultSink(const std::string& sinkName) {
 
 bool AudioOutput::setVolumePercent(int percent) {
     percent = std::clamp(percent, 0, 100);
-    bool ok = false;
-    runCommand("pactl set-sink-volume @DEFAULT_SINK@ " + std::to_string(percent) + "%", ok);
-    if (!ok) std::fprintf(stderr, "AudioOutput: failed to set volume to %d%%\n", percent);
-    return ok;
+    // Apply to every sink, not just @DEFAULT_SINK@: in "Both" mode the
+    // default is the combine sink, whose volume stacks with each slave's own
+    // -- and the Pi's mailbox (jack) sink is known to come up quiet, staying
+    // quiet no matter what the combined volume is set to. Unmute as we go.
+    bool any = false;
+    for (const auto& name : listSinks()) {
+        bool ok = false;
+        runCommand("pactl set-sink-mute '" + name + "' 0", ok);
+        runCommand("pactl set-sink-volume '" + name + "' " + std::to_string(percent) + "%", ok);
+        any = any || ok;
+    }
+    if (!any) std::fprintf(stderr, "AudioOutput: failed to set volume to %d%%\n", percent);
+    return any;
 }
 
 bool AudioOutput::ensureCombinedSink(const std::string& hdmiSink, const std::string& jackSink,
