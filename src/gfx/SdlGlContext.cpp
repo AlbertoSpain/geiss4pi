@@ -19,6 +19,13 @@ bool SdlGlContext::init(int width, int height, const std::string& title) {
         return false;
     }
 
+    // Disable the cursor before any window exists so SDL never arms the DRM
+    // cursor plane under kmsdrm. A stale armed plane outlives the process:
+    // it can flash an arrow over the bare console later, whenever vc4
+    // reconfigures the HDMI output (e.g. audio starting enables infoframes).
+    // Also covers a plugged/paired mouse on every platform.
+    SDL_ShowCursor(SDL_DISABLE);
+
 #if defined(__APPLE__)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -42,10 +49,6 @@ bool SdlGlContext::init(int width, int height, const std::string& title) {
         std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         return false;
     }
-
-    // A visualizer never wants a mouse cursor floating over it (the appliance
-    // has no pointer at all, but a plugged/paired mouse would still draw one).
-    SDL_ShowCursor(SDL_DISABLE);
 
     glContext_ = SDL_GL_CreateContext(window_);
     if (!glContext_) {
