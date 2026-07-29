@@ -16,7 +16,10 @@ Group=geiss4pi
 WorkingDirectory=/opt/geiss4pi
 Environment=SDL_VIDEODRIVER=kmsdrm
 ExecStart=/opt/geiss4pi/geiss4pi
-Restart=always
+# on-failure (not always): the menu's "Exit Visualizer" is a clean exit 0
+# and must stay exited; crashes still respawn. "Shut Down" in the menu
+# powers the machine off via the sudoers drop-in (image/geiss4pi-sudoers).
+Restart=on-failure
 RestartSec=2
 # Audio must always win over visuals: on a real Pi 3B+ the renderer at full
 # tilt starved PipeWire's Bluetooth stream enough to drop A2DP entirely

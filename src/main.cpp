@@ -529,6 +529,35 @@ int main(int argc, char** argv) {
         menuItems.push_back(setupItem);
     }
     {
+        // Clean quit through the same SDL_QUIT path as closing the window.
+        // On the appliance the unit uses Restart=on-failure, so a menu exit
+        // stays exited instead of being respawned two seconds later.
+        MenuItem exitItem;
+        exitItem.label = "Exit Visualizer";
+        exitItem.onConfirm = []() {
+            SDL_Event quit{};
+            quit.type = SDL_QUIT;
+            SDL_PushEvent(&quit);
+        };
+        menuItems.push_back(exitItem);
+    }
+#if defined(__linux__)
+    {
+        // Power the whole appliance off. Runs as an unprivileged user, so it
+        // needs the sudoers drop-in (image/geiss4pi-sudoers); the plain
+        // systemctl fallback covers a dev install run from an interactive
+        // session, where logind/polkit allows poweroff without root.
+        MenuItem powerItem;
+        powerItem.label = "Shut Down";
+        powerItem.onConfirm = []() {
+            if (std::system("sudo -n systemctl poweroff >/dev/null 2>&1") != 0) {
+                std::system("systemctl poweroff >/dev/null 2>&1");
+            }
+        };
+        menuItems.push_back(powerItem);
+    }
+#endif
+    {
         MenuItem closeItem;
         closeItem.label = "Close";
         closeItem.onConfirm = [&overlay]() { overlay.closeMenu(); };

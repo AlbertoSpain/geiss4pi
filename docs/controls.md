@@ -52,9 +52,12 @@ Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Auto Di
 (Off / On), **Motion Speed** (40%-130%; a global pace multiplier over every motion
 source -- warp drift, shader animation, overlays, palette cycling -- without changing
 any preset's character; defaults to 70% for the original Geiss's slower, trance-like
-feel), **Replay Setup Wizard**, **Close**. Audio *source* (synthetic / capture /
-PipeWire) is chosen at launch (`--audio`) and isn't hot-swappable yet -- see
-docs/roadmap.md.
+feel), **Replay Setup Wizard**, **Exit Visualizer** (clean quit; on the appliance
+the service does not respawn a menu exit, only crashes), **Shut Down** (Linux only:
+powers the whole machine off -- on the appliance it needs the
+`image/geiss4pi-sudoers` drop-in installed), **Close**. Audio *source* (synthetic /
+capture / PipeWire) is chosen at launch (`--audio`) and isn't hot-swappable yet --
+see docs/roadmap.md.
 
 ## First-boot setup wizard
 

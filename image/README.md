@@ -21,6 +21,7 @@ has been validated on real hardware).
 | `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent auto-confirming pairing agent (DisplayYesNo: the phone shows a 6-digit confirm code, the Pi side auto-accepts; systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 | `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
+| `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot`, so the on-screen menu's *Shut Down* works (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
 
 ## Manual provisioning (today)
 
@@ -39,6 +40,8 @@ sudo chown -R geiss4pi:geiss4pi /opt/geiss4pi
 
 sudo mkdir -p /etc/wireplumber/wireplumber.conf.d
 sudo cp image/wireplumber-bluez-headless.conf /etc/wireplumber/wireplumber.conf.d/
+
+sudo install -m 0440 image/geiss4pi-sudoers /etc/sudoers.d/geiss4pi
 
 sudo cp image/geiss4pi.service image/geiss4pi-first-boot.service image/geiss4pi-bt-agent.service /etc/systemd/system/
 sudo systemctl daemon-reload
