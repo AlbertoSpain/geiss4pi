@@ -9,6 +9,13 @@ SdlGlContext::~SdlGlContext() { shutdown(); }
 bool SdlGlContext::init(int width, int height, const std::string& title) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+#if defined(__linux__)
+        // The most common cause on the appliance: kmsdrm needs to be DRM
+        // master, and the running service instance already is.
+        std::fprintf(stderr,
+                     "Hint: if the geiss4pi service is running it owns the display; stop it first:\n"
+                     "  sudo systemctl stop geiss4pi\n");
+#endif
         return false;
     }
 
