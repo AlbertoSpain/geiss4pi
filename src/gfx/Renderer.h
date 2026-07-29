@@ -45,6 +45,12 @@ private:
     void drawFullscreenQuad();
     void setEffectUniforms(unsigned program, const RenderParams& params, float time);
 
+    // Warp mesh (docs/workplan.md#A7.3): evaluates the active presets'
+    // per-vertex equations on the coarse grid and draws it in place of the
+    // fullscreen quad for the effect pass. Assumes program/uniforms/textures
+    // are already bound.
+    void drawWarpMesh(const RenderParams& params);
+
     // Overlay layer (docs/workplan.md#A5): beat-triggered radial bursts and
     // orbiting chasers, drawn as additive GL_POINTS into the feedback FBO
     // right after the waveform seed pass so the warp smears them into trails.
@@ -70,6 +76,15 @@ private:
 
     unsigned quadVao_ = 0; // 0 on the GLES2 path (no VAO object, core-only extension there)
     unsigned quadVbo_ = 0;
+
+    // Warp mesh: interleaved (posX, posY, dispX, dispY) per vertex; positions
+    // are static, displacements re-evaluated on the CPU each frame from the
+    // preset's per-vertex equations (schema v4c) and re-uploaded.
+    unsigned meshVao_ = 0;
+    unsigned meshVbo_ = 0;
+    unsigned meshIbo_ = 0;
+    int meshIndexCount_ = 0;
+    std::vector<float> meshVerts_;
     unsigned waveVao_ = 0;
     unsigned waveVbo_ = 0;
     size_t waveCapacity_ = 0;
@@ -92,6 +107,9 @@ private:
 
     // One fragment program per EffectType, sharing the fullscreen-quad vertex shader.
     unsigned effectPrograms_[static_cast<int>(EffectType::Count)] = {0, 0, 0, 0, 0};
+    // warp_feedback variant fed by the warp mesh (adds the interpolated
+    // per-vertex displacement to the feedback sample position).
+    unsigned meshWarpProgram_ = 0;
     unsigned presentProgram_ = 0;
     unsigned waveformProgram_ = 0;
     unsigned solidProgram_ = 0;

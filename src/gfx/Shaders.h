@@ -17,6 +17,7 @@
 // A shared `foldUv()` applies the mirror/kaleidoscope post-transform before
 // each effect samples/computes anything.
 
+#include <cstdio>
 #include <string>
 
 namespace geiss4pi::shaders {
@@ -126,6 +127,55 @@ void main() {
     gl_Position = vec4(aPos, 0.0, 1.0);
 }
 )GLSL";
+
+// ---------------------------------------------------------------------------
+// Warp mesh vertex shader (docs/workplan.md#A7.3): the fullscreen quad
+// replaced by a coarse grid whose per-vertex UV displacement (aDisp) is
+// computed on the CPU from preset per-vertex equations; the GPU interpolates
+// it across each cell for free -- MilkDrop's warp-mesh idea, GLES2-safe.
+// ---------------------------------------------------------------------------
+inline const std::string kMeshVertCore = std::string(kPreambleCore) + R"GLSL(
+in vec2 aPos;
+in vec2 aDisp;
+out vec2 vUv;
+out vec2 vDisp;
+void main() {
+    vUv = aPos * 0.5 + 0.5;
+    vDisp = aDisp;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
+inline const std::string kMeshVertES = std::string(kPreambleVertES) + R"GLSL(
+attribute vec2 aPos;
+attribute vec2 aDisp;
+varying vec2 vUv;
+varying vec2 vDisp;
+void main() {
+    vUv = aPos * 0.5 + 0.5;
+    vDisp = aDisp;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
+// Derive the warp-mesh variant of a warp fragment shader: declare the vDisp
+// varying and add the mesh-interpolated displacement to the sample position
+// right before the feedback texture read. String surgery instead of a second
+// hand-maintained copy of the shader; both anchors are load-bearing -- if a
+// future edit renames them, the fprintf below fires on the first frame.
+inline std::string withMeshDisplacement(std::string src, bool es) {
+    const std::string decl = es ? "varying vec2 vUv;" : "in vec2 vUv;";
+    const std::string hook = "vec3 col = texture";
+    size_t declPos = src.find(decl);
+    size_t hookPos = src.find(hook);
+    if (declPos == std::string::npos || hookPos == std::string::npos) {
+        std::fprintf(stderr, "withMeshDisplacement: anchor not found, mesh warp disabled\n");
+        return src;
+    }
+    src.insert(hookPos, "warped += vDisp;\n    ");
+    src.insert(declPos + decl.size(), es ? "\nvarying vec2 vDisp;" : "\nin vec2 vDisp;");
+    return src;
+}
 
 // ---------------------------------------------------------------------------
 // Present pass: blit the effect FBO to the screen.

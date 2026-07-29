@@ -196,6 +196,10 @@ int runExprSelfTest() {
     ctx.bass = 0.5f;
     ctx.beat = 1.f;
     ctx.base = 0.3f;
+    ctx.x = 0.25f;
+    ctx.y = 1.f;
+    ctx.rad = 0.5f;
+    ctx.ang = -1.5f;
 
     struct Case {
         const char* src;
@@ -215,6 +219,7 @@ int runExprSelfTest() {
         {"sign(-0.4) * exp(0) + log(1)", -1.f},
         {"base * (1 + bass) + beat", 1.45f},
         {"time * 0.5 + dt + treble - treb", 1.f},
+        {"x * 4 + y - rad * 2 + ang", -0.5f}, // per-vertex warp variables
         {"1 / 0", 0.f},   // guarded division
         {"5 % 0", 0.f},   // guarded modulo
         {"sqrt(-1)", 0.f}, {"log(-1)", 0.f},

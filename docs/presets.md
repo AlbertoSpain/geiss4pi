@@ -77,6 +77,11 @@ transition time.
     "swirl": "base * (0.75 + 0.35 * sin(time * 0.11))"
   },
 
+  "per_vertex": {                   // v4c: warp-mesh displacement field (see #per-vertex)
+    "dx": "0.008 * sin(rad * 9 - time * 0.5) * cos(ang)",
+    "dy": "0.008 * sin(rad * 9 - time * 0.5) * sin(ang)"
+  },
+
   "transition_s": 2.0               // default interpolation time when switching TO this preset
 }
 ```
@@ -161,6 +166,38 @@ During preset transitions each side's equations run against its own `base` and t
 *results* interpolate, so crossfades stay continuous even when only one side has an
 equation. Tuning taste: this appliance aims for slow and hypnotic — prefer long periods
 (`sin(time * 0.05)` ≈ 2 min) and small amplitudes over frantic modulation.
+
+## Per-vertex warp equations
+
+MilkDrop's second pillar (schema v4c): instead of one warp formula applied uniformly,
+`"per_vertex"` defines a *displacement field*. The engine evaluates `dx`/`dy` on a
+coarse mesh (24×18 cells) every frame, the GPU interpolates across each cell for
+free, and the result is added to the feedback sample position — on top of the normal
+zoom/rotate/swirl warp. This enables warp *shapes* impossible with the uniform
+parameters: ripples radiating from the center, directional flows, radial pinches.
+
+`dx`/`dy` are in UV units (1.0 = full screen width/height — keep them small, ~0.01).
+All per-frame variables are available plus four per-vertex ones:
+
+| Variable | Meaning |
+| --- | --- |
+| `x`, `y` | vertex position, 0..1 across the screen |
+| `rad` | distance from the screen center: 0 at the center, 1 at the corners |
+| `ang` | angle around the center, -pi..pi |
+
+`base` is 0 here (there is no static value to modulate). Only the `warp_feedback`
+effect consumes the field; other effects ignore it. During transitions both presets'
+fields are evaluated and blended. Cost: ~475 expression evaluations per frame on the
+CPU — negligible even on the Pi — and the mesh rasterizes for the same GPU price as
+the fullscreen quad. Example (a bass-coupled ripple radiating from the center, from
+`03_liquid.json`):
+
+```jsonc
+"per_vertex": {
+  "dx": "0.008 * sin(rad * 9 - time * 0.5) * cos(ang) * (0.6 + 0.8 * bass)",
+  "dy": "0.008 * sin(rad * 9 - time * 0.5) * sin(ang) * (0.6 + 0.8 * bass)"
+}
+```
 
 ## Live overrides
 

@@ -15,6 +15,15 @@ namespace {
 constexpr size_t kWaveformPoints = 512;
 constexpr size_t kSpectrumTexSize = 32;
 
+// Warp mesh resolution (docs/workplan.md#A7.3). MilkDrop's default grid is in
+// the same ballpark; ~500 vertices × a handful of expression ops is invisible
+// CPU cost even on the Pi, and the GPU rasterizes a 24x18 grid of quads for
+// the same price as one fullscreen quad.
+constexpr int kMeshQuadsX = 24;
+constexpr int kMeshQuadsY = 18;
+constexpr int kMeshVertsX = kMeshQuadsX + 1;
+constexpr int kMeshVertsY = kMeshQuadsY + 1;
+
 // GL enum/API availability differs by dialect and is resolved at compile time
 // (each platform only ever compiles one GL header set -- see GlHeaders.h), not
 // at runtime.
@@ -124,6 +133,45 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     glBindVertexArray(0);
 #endif
 
+    // Warp mesh: static clip-space positions + per-frame displacements,
+    // interleaved (posX, posY, dispX, dispY); indexed triangles.
+    meshVerts_.assign(static_cast<size_t>(kMeshVertsX) * kMeshVertsY * 4, 0.f);
+    for (int gy = 0; gy < kMeshVertsY; ++gy) {
+        for (int gx = 0; gx < kMeshVertsX; ++gx) {
+            size_t i = (static_cast<size_t>(gy) * kMeshVertsX + gx) * 4;
+            meshVerts_[i] = static_cast<float>(gx) / kMeshQuadsX * 2.f - 1.f;
+            meshVerts_[i + 1] = static_cast<float>(gy) / kMeshQuadsY * 2.f - 1.f;
+        }
+    }
+    std::vector<uint16_t> meshIndices;
+    meshIndices.reserve(static_cast<size_t>(kMeshQuadsX) * kMeshQuadsY * 6);
+    for (int gy = 0; gy < kMeshQuadsY; ++gy) {
+        for (int gx = 0; gx < kMeshQuadsX; ++gx) {
+            uint16_t i0 = static_cast<uint16_t>(gy * kMeshVertsX + gx);
+            uint16_t i1 = static_cast<uint16_t>(i0 + 1);
+            uint16_t i2 = static_cast<uint16_t>(i0 + kMeshVertsX);
+            uint16_t i3 = static_cast<uint16_t>(i2 + 1);
+            meshIndices.insert(meshIndices.end(), {i0, i1, i2, i1, i3, i2});
+        }
+    }
+    meshIndexCount_ = static_cast<int>(meshIndices.size());
+#if GEISS4PI_GL_CORE
+    glGenVertexArrays(1, &meshVao_);
+    glBindVertexArray(meshVao_);
+#endif
+    glGenBuffers(1, &meshVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<long>(meshVerts_.size() * sizeof(float)),
+                 meshVerts_.data(), GL_DYNAMIC_DRAW);
+    glGenBuffers(1, &meshIbo_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshIbo_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<long>(meshIndices.size() * sizeof(uint16_t)),
+                 meshIndices.data(), GL_STATIC_DRAW);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+
     // Waveform dynamic buffer: vec3 (clipX, clipY, t) per vertex. Line and
     // circle modes draw a triangle-strip ribbon (two vertices per waveform
     // point -- docs/workplan.md#A4), hence the 2x capacity; dots mode uses
@@ -181,6 +229,13 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     effectPrograms_[static_cast<int>(EffectType::Spectrum)] = linkProgram(
         quadVert.c_str(), (useGLES_ ? shaders::kSpectrumFragES : shaders::kSpectrumFragCore).c_str(),
         {{0, "aPos"}, {1, "aUv"}});
+
+    meshWarpProgram_ = linkProgram(
+        (useGLES_ ? shaders::kMeshVertES : shaders::kMeshVertCore).c_str(),
+        shaders::withMeshDisplacement(
+            useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore, useGLES_)
+            .c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
 
     presentProgram_ = linkProgram(quadVert.c_str(), presentFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
     solidProgram_ = linkProgram(quadVert.c_str(), solidFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
@@ -264,7 +319,11 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
 
     // --- Effect pass: writes this frame's base layer into the target FBO. ---
     int effectIdx = std::clamp(params.effect, 0, static_cast<int>(EffectType::Count) - 1);
-    unsigned effectProgram = effectPrograms_[effectIdx];
+    // Per-vertex warp equations route warp_feedback through the mesh variant
+    // (schema v4c); every other case keeps the plain fullscreen quad.
+    bool meshWarp = effectIdx == static_cast<int>(EffectType::WarpFeedback) &&
+                    (params.warpDxFrom || params.warpDyFrom || params.warpDxTo || params.warpDyTo);
+    unsigned effectProgram = meshWarp ? meshWarpProgram_ : effectPrograms_[effectIdx];
 
     glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);
     glViewport(0, 0, internalW_, internalH_);
@@ -275,7 +334,11 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, spectrumTex_);
     setEffectUniforms(effectProgram, params, time);
-    drawFullscreenQuad();
+    if (meshWarp) {
+        drawWarpMesh(params);
+    } else {
+        drawFullscreenQuad();
+    }
 
     // --- Seed pass: draw the audio waveform additively on top (unless disabled). ---
     if (params.waveformMode != 3) { // 3 == "none"
@@ -404,6 +467,57 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         drawFullscreenQuad();
         glDisable(GL_BLEND);
     }
+}
+
+void Renderer::drawWarpMesh(const RenderParams& params) {
+    ExprContext ctx;
+    ctx.time = params.exprTime;
+    ctx.dt = params.exprDt;
+    ctx.bass = params.bass;
+    ctx.mid = params.mid;
+    ctx.treb = params.treble;
+    ctx.energy = params.energy;
+    ctx.beat = params.beatImpulse;
+    ctx.bpm = params.bpm;
+
+    float blend = params.warpEqBlend;
+    auto evalPair = [&ctx, blend](const std::shared_ptr<const Expression>& fromEq,
+                                  const std::shared_ptr<const Expression>& toEq) {
+        float f = fromEq ? fromEq->eval(ctx) : 0.f;
+        float t = toEq ? toEq->eval(ctx) : 0.f;
+        return f + (t - f) * blend;
+    };
+
+    for (int gy = 0; gy < kMeshVertsY; ++gy) {
+        for (int gx = 0; gx < kMeshVertsX; ++gx) {
+            ctx.x = static_cast<float>(gx) / kMeshQuadsX;
+            ctx.y = static_cast<float>(gy) / kMeshQuadsY;
+            float cx = ctx.x - 0.5f, cy = ctx.y - 0.5f;
+            // rad normalized like MilkDrop: 0 at the center, 1 at the corners.
+            ctx.rad = std::sqrt(cx * cx + cy * cy) * 1.41421356f;
+            ctx.ang = std::atan2(cy, cx);
+            size_t i = (static_cast<size_t>(gy) * kMeshVertsX + gx) * 4;
+            meshVerts_[i + 2] = evalPair(params.warpDxFrom, params.warpDxTo);
+            meshVerts_[i + 3] = evalPair(params.warpDyFrom, params.warpDyTo);
+        }
+    }
+
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(meshVao_);
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(meshVerts_.size() * sizeof(float)),
+                    meshVerts_.data());
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshIbo_);
+    glDrawElements(GL_TRIANGLES, meshIndexCount_, GL_UNSIGNED_SHORT, nullptr);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+#if GEISS4PI_GL_CORE
+    glBindVertexArray(0);
+#endif
 }
 
 void Renderer::drawOverlays(const RenderParams& params, float time) {

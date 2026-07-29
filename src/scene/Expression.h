@@ -18,6 +18,13 @@ struct ExprContext {
     float beat = 0.f;   // beat impulse: 1 on beat, exponential decay after
     float bpm = 0.f;
     float base = 0.f;   // the preset's static value for the equated parameter
+
+    // Per-vertex warp equations only (docs/presets.md#per-vertex); always 0
+    // in per-frame equations.
+    float x = 0.f;      // vertex position, 0..1 across the screen
+    float y = 0.f;
+    float rad = 0.f;    // distance from screen center: 0 center, 1 corners
+    float ang = 0.f;    // angle around the center, -pi..pi
 };
 
 // One preset equation (e.g. "base + 0.01 * sin(time * 0.1)"), MilkDrop-style.

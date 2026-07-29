@@ -12,9 +12,9 @@ namespace {
 
 // Indices into the variable table built from ExprContext in eval(). Keep in
 // sync with kVarNames and Expression::eval().
-constexpr const char* kVarNames[] = {"time", "dt", "bass", "mid", "treb",
-                                     "energy", "beat", "bpm", "base"};
-constexpr int kVarCount = 9;
+constexpr const char* kVarNames[] = {"time", "dt", "bass", "mid", "treb", "energy", "beat",
+                                     "bpm", "base", "x", "y", "rad", "ang"};
+constexpr int kVarCount = 13;
 
 int variableIndex(const std::string& name) {
     if (name == "treble") return 4; // alias for treb (MilkDrop uses "treb")
@@ -208,8 +208,9 @@ std::shared_ptr<const Expression> Expression::compile(const std::string& src, st
 }
 
 float Expression::eval(const ExprContext& ctx) const {
-    const float vars[kVarCount] = {ctx.time, ctx.dt,     ctx.bass, ctx.mid, ctx.treb,
-                                   ctx.energy, ctx.beat, ctx.bpm,  ctx.base};
+    const float vars[kVarCount] = {ctx.time, ctx.dt,   ctx.bass, ctx.mid, ctx.treb, ctx.energy,
+                                   ctx.beat, ctx.bpm,  ctx.base, ctx.x,   ctx.y,    ctx.rad,
+                                   ctx.ang};
     float stack[kMaxStack];
     int sp = 0;
 

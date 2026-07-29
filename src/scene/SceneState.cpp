@@ -218,6 +218,14 @@ void SceneState::update(float dt, const MusicalState& music) {
     params_.beatImpulse = beatImpulse_;
     params_.bpm = music.bpm;
 
+    params_.warpDxFrom = from.perVertex.dx;
+    params_.warpDyFrom = from.perVertex.dy;
+    params_.warpDxTo = to.perVertex.dx;
+    params_.warpDyTo = to.perVertex.dy;
+    params_.warpEqBlend = t;
+    params_.exprTime = time_;
+    params_.exprDt = dt;
+
     flashThisFrame_ = 0.f;
 }
 

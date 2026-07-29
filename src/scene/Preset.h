@@ -94,6 +94,15 @@ struct Preset {
         std::shared_ptr<const Expression> beatRotateKick;
     } perFrame;
 
+    // Per-vertex warp equations (schema v4c, docs/presets.md#per-vertex),
+    // MilkDrop's second pillar: a UV displacement evaluated on the renderer's
+    // coarse warp mesh with extra variables x/y/rad/ang, interpolated by the
+    // GPU. Only the warp_feedback effect consumes them. `base` is 0 here.
+    struct PerVertex {
+        std::shared_ptr<const Expression> dx;
+        std::shared_ptr<const Expression> dy;
+    } perVertex;
+
     float transitionS = 2.0f;
 
     static Preset loadFromFile(const std::string& path);

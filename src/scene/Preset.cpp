@@ -114,6 +114,22 @@ Preset Preset::loadFromFile(const std::string& path) {
         p.perFrame.beatRotateKick = compileEq("rotate_kick");
     }
 
+    if (j.contains("per_vertex")) {
+        const auto& pv = j.at("per_vertex");
+        auto compileEq = [&](const char* key) -> std::shared_ptr<const Expression> {
+            if (!pv.contains(key)) return nullptr;
+            std::string err;
+            auto e = Expression::compile(pv.at(key).get<std::string>(), &err);
+            if (!e) {
+                std::fprintf(stderr, "preset '%s': ignoring per_vertex.%s: %s\n", p.name.c_str(),
+                             key, err.c_str());
+            }
+            return e;
+        };
+        p.perVertex.dx = compileEq("dx");
+        p.perVertex.dy = compileEq("dy");
+    }
+
     p.transitionS = getOr(j, "transition_s", p.transitionS);
 
     return p;

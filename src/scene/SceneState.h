@@ -48,6 +48,16 @@ struct RenderParams {
     float energy = 0.f;
     float beatImpulse = 0.f;
     float bpm = 0.f; // drives chaser orbit speed
+
+    // Per-vertex warp equations (preset schema v4c): evaluated by the
+    // renderer on its coarse warp mesh, from/to sides blended by
+    // warpEqBlend for transition continuity. All null when neither active
+    // preset has them (the renderer then skips the mesh path entirely).
+    std::shared_ptr<const Expression> warpDxFrom, warpDyFrom;
+    std::shared_ptr<const Expression> warpDxTo, warpDyTo;
+    float warpEqBlend = 1.f; // transition progress, 0 = from, 1 = to
+    float exprTime = 0.f;    // equation clock (Motion Speed-scaled)
+    float exprDt = 0.f;
 };
 
 // The live scene: active/target preset with interpolated transitions, plus the
