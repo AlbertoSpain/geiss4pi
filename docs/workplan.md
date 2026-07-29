@@ -353,6 +353,12 @@ well-known `.milk` presets into our schema. Pure JSON work — good candidates f
 iterating directly on the Pi over SSH. **Acceptance**: Alberto's ear/eye test
 next to Poweramp on the same track: no longer embarrassing.
 
+Status: first enrichment pass done — every warp_feedback preset now carries
+equations (01 rising-embers drift field, 02 breathing vortex, 03 bass ripple
+field, 05 breathing tunnel rotation/swirl, 09 quiet-passage flash boost), plus
+06/07 per-frame modulation. Remaining: brand-new presets / second bank,
+pending on-device taste iteration with real music.
+
 ---
 
 # Line B — Desktop app: Windows & macOS system-audio visualizer

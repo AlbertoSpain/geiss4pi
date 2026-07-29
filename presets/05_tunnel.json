@@ -10,5 +10,9 @@
   "palette": { "name": "ocean", "cycle_speed": 0.03 },
   "beat": { "flash": 0.05, "zoom_kick": -0.02, "rotate_kick": 0.02, "decay": 5.0 },
   "audio_mod": { "bass_to_zoom": 0.3, "treble_to_brightness": 0.2 },
+  "per_frame": {
+    "rotate": "base * (0.6 + 0.4 * cos(time * 0.043))",
+    "swirl": "base + 0.15 * sin(time * 0.067) * (0.4 + energy)"
+  },
   "transition_s": 2.5
 }
