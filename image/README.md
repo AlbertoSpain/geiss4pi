@@ -24,6 +24,8 @@ has been validated on real hardware).
 | `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot`, so the on-screen menu's *Shut Down* works (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
 | `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence; Jack-only output was verified clean, HDMI needed double headroom) |
 | `pipewire-appliance.conf` | Forces a >= 1024-sample quantum: nothing here needs low latency, and fatter cycles buy scheduling slack next to a GPU-saturating renderer |
+| `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,wireplumber}.service.d/`) |
+| `security-limits-audio.conf` | PAM hard caps (`@audio` rtprio/memlock) that make the drop-in above applicable -- an unprivileged user manager cannot exceed its own hard limits (install to `/etc/security/limits.d/`) |
 | `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
 
 ## Install / update from a checkout

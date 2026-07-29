@@ -115,7 +115,9 @@ bool PipeWireSource::start(RingBuffer& out) {
 }
 
 void PipeWireSource::stop() {
-    if (!impl_->started) return;
+    // Gate on the loop, not on `started`: a failed start() leaves a created
+    // loop (and possibly a connecting stream) behind, and the caller may
+    // retry -- stop() must tear that partial state down too.
     impl_->started = false;
 
     if (impl_->loop) {

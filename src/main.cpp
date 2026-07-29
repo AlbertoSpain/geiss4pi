@@ -447,9 +447,28 @@ int main(int argc, char** argv) {
     else {
         audio = std::make_unique<SyntheticSource>(120.f);
     }
-    if (!audio->start(ring)) {
-        std::fprintf(stderr, "Failed to start audio source '%s'\n", audio->name());
-        return 1;
+    // The audio daemon may come up after us (boot race: the appliance service
+    // starts at multi-user while the geiss4pi user's PipeWire session is
+    // still spawning) -- seen on real hardware as pw_stream_connect -112 in a
+    // systemd crash-restart loop. Retry for a while, then fall back to the
+    // synthetic source rather than exiting: an appliance must keep showing
+    // *something*, and a later manual restart can pick capture back up.
+    bool audioUp = audio->start(ring);
+    for (int attempt = 1; !audioUp && attempt <= 10; ++attempt) {
+        std::fprintf(stderr, "Audio source '%s' failed to start (attempt %d/10); retrying in 3s\n",
+                     audio->name(), attempt);
+        audio->stop(); // tear down any partial state before retrying
+        SDL_Delay(3000);
+        audioUp = audio->start(ring);
+    }
+    if (!audioUp) {
+        std::fprintf(stderr, "Audio source '%s' unavailable; falling back to synthetic audio\n",
+                     audio->name());
+        audio = std::make_unique<SyntheticSource>(120.f);
+        if (!audio->start(ring)) {
+            std::fprintf(stderr, "Failed to start audio source '%s'\n", audio->name());
+            return 1;
+        }
     }
     std::printf("Audio source: %s\n", audio->name());
 

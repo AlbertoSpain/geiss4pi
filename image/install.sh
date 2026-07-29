@@ -17,6 +17,11 @@ BIN="$REPO/build/geiss4pi"
 [ "$(id -u)" = 0 ] || { echo "error: run as root: sudo ./image/install.sh" >&2; exit 1; }
 
 id geiss4pi >/dev/null 2>&1 || useradd -r -m -G render,input,audio,video geiss4pi
+# The geiss4pi user's PipeWire/WirePlumber session must run with nobody logged
+# in: linger starts user@<uid> at boot. Without it the engine's capture cannot
+# connect (pw_stream_connect -112) and the ALSA/Bluetooth devices get grabbed
+# by whichever interactive session comes up instead. Idempotent.
+loginctl enable-linger geiss4pi
 
 # Audio-stack drop-ins only take effect on the next boot's PipeWire session;
 # detect changes before overwriting so we can say so at the end.
@@ -42,6 +47,13 @@ install -d /etc/wireplumber/wireplumber.conf.d /etc/pipewire/pipewire.conf.d
 install -m 0644 "$REPO/image/wireplumber-bluez-headless.conf" \
                 "$REPO/image/wireplumber-alsa-headroom.conf" /etc/wireplumber/wireplumber.conf.d/
 install -m 0644 "$REPO/image/pipewire-appliance.conf" /etc/pipewire/pipewire.conf.d/
+
+# PAM hard caps that make the per-unit RT rlimits below applicable at all
+# (an unprivileged user manager cannot exceed its own hard limits -- see the
+# file's comments); takes effect on the next boot's user session.
+cmp -s "$REPO/image/security-limits-audio.conf" \
+       /etc/security/limits.d/geiss4pi-audio.conf || NEED_REBOOT=1
+install -m 0644 "$REPO/image/security-limits-audio.conf" /etc/security/limits.d/geiss4pi-audio.conf
 
 # Realtime rlimits for the audio stack's user services (see the file's
 # comments); takes effect on the next boot's PipeWire session.
