@@ -31,6 +31,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #if defined(__linux__)
@@ -351,11 +352,33 @@ int main(int argc, char** argv) {
                             : outputMode == "jack" ? AudioOutputMode::Jack
                                                     : AudioOutputMode::Both;
     if (!AudioOutput::configureOutput(mode)) {
-        std::fprintf(stderr, "Audio output routing not applied (see warnings above); using system default.\n");
+        // Boot race seen on real hardware: at multi-user the appliance
+        // service can reach this point while the geiss4pi user's PipeWire
+        // session is still spawning, so pactl can't connect ("'pactl' not
+        // available") and routing + volume silently stay unapplied for the
+        // whole boot. Retry off-thread until the session shows up; the
+        // render loop must not stall on shell-outs. A menu change made
+        // inside the retry window can be overwritten once -- harmless, both
+        // paths write the same persisted config values.
+        std::fprintf(stderr,
+                     "Audio output routing not applied (see warnings above); retrying in background.\n");
+        std::thread([mode, volume = config.volumePercent]() {
+            for (int attempt = 1; attempt <= 60; ++attempt) {
+                std::this_thread::sleep_for(std::chrono::seconds(2));
+                if (AudioOutput::configureOutput(mode)) {
+                    AudioOutput::setVolumePercent(volume);
+                    std::printf("AudioOutput: routing applied after %d retries\n", attempt);
+                    return;
+                }
+            }
+            std::fprintf(stderr,
+                         "AudioOutput: routing still unapplied after retries; using system default.\n");
+        }).detach();
+    } else {
+        // Sinks start at 100%; restore the persisted software volume
+        // (per-sink, so it must follow every default-sink change).
+        AudioOutput::setVolumePercent(config.volumePercent);
     }
-    // Sinks start at 100%; restore the persisted software volume (per-sink,
-    // so it must follow every default-sink change).
-    AudioOutput::setVolumePercent(config.volumePercent);
 #endif
 
     // Quality preset: platform default, overridden by config.json's
