@@ -379,20 +379,26 @@ int main(int argc, char** argv) {
     // of the 1280x720 requested above). The present upscale is always
     // bilinear -- lower quality reads as a soft blur, never visible pixel
     // blocks. Dimensions are rounded down to a multiple of 4 to keep FBO
-    // rows friendly. docs/workplan.md#A3.
-    int internalW = glContext.width(), internalH = glContext.height();
-    if (qualityMode == "low") {
-        internalW = (internalW / 3) & ~3;
-        internalH = (internalH / 3) & ~3;
-    } else if (qualityMode == "medium") {
-        internalW = (internalW / 2) & ~3;
-        internalH = (internalH / 2) & ~3;
-    } else { // high: native, capped at 1080p
-        if (internalW > 1920) internalW = 1920;
-        if (internalH > 1080) internalH = 1080;
-    }
-    if (internalW < 4) internalW = 4;
-    if (internalH < 4) internalH = 4;
+    // rows friendly. docs/workplan.md#A3. Shared with the menu's live
+    // Quality item, which reallocates the feedback targets on change.
+    auto internalSizeFor = [](const std::string& mode, int displayW, int displayH, int& w, int& h) {
+        w = displayW;
+        h = displayH;
+        if (mode == "low") {
+            w = (w / 3) & ~3;
+            h = (h / 3) & ~3;
+        } else if (mode == "medium") {
+            w = (w / 2) & ~3;
+            h = (h / 2) & ~3;
+        } else { // high: native, capped at 1080p
+            if (w > 1920) w = 1920;
+            if (h > 1080) h = 1080;
+        }
+        if (w < 4) w = 4;
+        if (h < 4) h = 4;
+    };
+    int internalW, internalH;
+    internalSizeFor(qualityMode, glContext.width(), glContext.height(), internalW, internalH);
     std::printf("Internal render resolution: %dx%d (%s) -> display %dx%d\n", internalW, internalH,
                 qualityMode.c_str(), glContext.width(), glContext.height());
 
@@ -536,6 +542,24 @@ int main(int argc, char** argv) {
         menuItems.push_back(volumeItem);
     }
 #endif
+    {
+        // Internal render resolution (docs/workplan.md#A3): the main lever
+        // when the Pi struggles (frame pacing, or HDMI audio xruns under GPU
+        // load -- image/README.md#troubleshooting). Applied live: the
+        // feedback targets are reallocated, trails refill within seconds.
+        MenuItem qualityItem;
+        qualityItem.label = "Quality";
+        qualityItem.options = {"Low", "Medium", "High"};
+        qualityItem.selected = qualityMode == "low" ? 0 : qualityMode == "medium" ? 1 : 2;
+        qualityItem.onChange = [&renderer, &glContext, &config, &configPath, internalSizeFor](int idx) {
+            config.quality = idx == 0 ? "low" : idx == 1 ? "medium" : "high";
+            int w, h;
+            internalSizeFor(config.quality, glContext.width(), glContext.height(), w, h);
+            renderer.setInternalResolution(w, h);
+            config.save(configPath);
+        };
+        menuItems.push_back(qualityItem);
+    }
     {
         MenuItem directorItem;
         directorItem.label = "Auto Director";

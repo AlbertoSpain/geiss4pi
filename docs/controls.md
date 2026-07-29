@@ -50,8 +50,10 @@ the same keyboard navigates:
 
 Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Volume**
 (20%-100% software volume on the default sink, Linux only; sinks default to 100%
-and the phone's own volume stacks on top via AVRCP), **Auto Director**
-(Off / On), **Motion Speed** (40%-130%; a global pace multiplier over every motion
+and the phone's own volume stacks on top via AVRCP), **Quality** (Low / Medium /
+High internal render resolution, applied live and persisted; the main lever when the
+Pi struggles — the upscale is always a soft bilinear blur, never visible pixels),
+**Auto Director** (Off / On), **Motion Speed** (40%-130%; a global pace multiplier over every motion
 source -- warp drift, shader animation, overlays, palette cycling -- without changing
 any preset's character; defaults to 70% for the original Geiss's slower, trance-like
 feel), **Replay Setup Wizard**, **Exit Visualizer** (clean quit; on the appliance

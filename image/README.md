@@ -111,7 +111,8 @@ vcgencmd get_throttled && vcgencmd measure_temp
 ```
 
 If drops persist with the updated unit, retest with a lower render load
-(`quality` preset in config) — if that fixes it, the remaining bottleneck is
+(*Menu → Quality → Low*, or the `quality` key in
+`/var/lib/geiss4pi/config.json`) — if that fixes it, the remaining bottleneck is
 memory bandwidth / IRQ latency and the internal resolution should stay lower
 on the 3B+.
 

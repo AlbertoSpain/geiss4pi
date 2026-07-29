@@ -99,6 +99,25 @@ void Renderer::createFbo(unsigned& fbo, unsigned& tex, int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Renderer::setInternalResolution(int internalWidth, int internalHeight) {
+    if (internalWidth == internalW_ && internalHeight == internalH_) return;
+    glDeleteFramebuffers(2, fbos_);
+    glDeleteTextures(2, texs_);
+    internalW_ = internalWidth;
+    internalH_ = internalHeight;
+    createFbo(fbos_[0], texs_[0], internalW_, internalH_);
+    createFbo(fbos_[1], texs_[1], internalW_, internalH_);
+    for (unsigned fbo : fbos_) {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, internalW_, internalH_);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    currentIndex_ = 0;
+    presentFilterState_ = -1; // re-log the new internal -> display mapping
+}
+
 bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     useGLES_ = useGLES;
     internalW_ = internalWidth;

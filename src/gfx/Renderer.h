@@ -25,6 +25,9 @@ public:
     // (VAO-free) object usage; false selects desktop GLSL 330 core.
     bool init(int internalWidth, int internalHeight, bool useGLES);
     void resize(int displayWidth, int displayHeight);
+    // Live quality change (menu): reallocate the feedback targets at a new
+    // internal size. Trails restart from black and refill within seconds.
+    void setInternalResolution(int internalWidth, int internalHeight);
     void renderFrame(const RenderParams& params, const std::vector<float>& waveform,
                       const std::array<float, 32>& spectrumBins, float time);
     void shutdown();
