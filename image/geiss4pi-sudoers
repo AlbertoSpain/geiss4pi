@@ -1,6 +1,7 @@
 # Allows the unprivileged geiss4pi service user to power the appliance off
-# (and reboot, for future menu use) from the on-screen menu (Esc -> Shut Down).
+# (and reboot, for future menu use) from the on-screen menu (Esc -> Shut Down),
+# and to run the self-update script (Esc -> Update From Repo, image/self-update.sh).
 # Install to /etc/sudoers.d/geiss4pi with mode 0440:
 #   sudo install -m 0440 image/geiss4pi-sudoers /etc/sudoers.d/geiss4pi
 # Exact-command whitelist only -- no shell, no arguments beyond these.
-geiss4pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /bin/systemctl poweroff, /bin/systemctl reboot
+geiss4pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /bin/systemctl poweroff, /bin/systemctl reboot, /opt/geiss4pi/self-update.sh

@@ -698,6 +698,20 @@ int main(int argc, char** argv) {
     }
 #if defined(__linux__)
     {
+        // Manual update path (image/README.md#updating): plug Ethernet (DHCP,
+        // no configuration needed), pick this, confirm, unplug once the
+        // engine restarts itself -- no SSH, no typing beyond Enter. Runs
+        // image/self-update.sh (git pull + rebuild + reinstall) via the
+        // sudoers whitelist; progress is logged to /opt/geiss4pi/update.log,
+        // not surfaced in the UI yet (this is the first, internal cut).
+        MenuItem updateItem;
+        updateItem.label = "Update From Repo";
+        updateItem.onConfirm = []() {
+            std::system("sudo -n /opt/geiss4pi/self-update.sh >/dev/null 2>&1 &");
+        };
+        menuItems.push_back(updateItem);
+    }
+    {
         // Power the whole appliance off. Runs as an unprivileged user, so it
         // needs the sudoers drop-in (image/geiss4pi-sudoers); the plain
         // systemctl fallback covers a dev install run from an interactive
