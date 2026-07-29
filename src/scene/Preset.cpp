@@ -109,6 +109,9 @@ Preset Preset::loadFromFile(const std::string& path) {
         p.perFrame.waveAmplitude = compileEq("wave_amplitude");
         p.perFrame.waveBrightness = compileEq("wave_brightness");
         p.perFrame.cycleSpeed = compileEq("cycle_speed");
+        p.perFrame.beatFlash = compileEq("flash");
+        p.perFrame.beatZoomKick = compileEq("zoom_kick");
+        p.perFrame.beatRotateKick = compileEq("rotate_kick");
     }
 
     p.transitionS = getOr(j, "transition_s", p.transitionS);

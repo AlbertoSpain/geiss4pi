@@ -133,7 +133,10 @@ variable `base` is that static value, so `"base + ..."` modulates instead of rep
 
 Equatable parameters: `zoom`, `rotate`, `swirl`, `wobble` (from `warp`), `feedback`,
 `density`, `wave_amplitude`, `wave_brightness` (from `waveform`), `cycle_speed`
-(from `palette`).
+(from `palette`), and the beat responses `flash`, `zoom_kick`, `rotate_kick` (from
+`beat`; the equation computes the impulse *strength* — it is still multiplied by the
+decaying beat impulse afterwards, so e.g. `"flash": "base * (1.4 - 0.8 * energy)"`
+flashes harder when the track is quiet).
 
 Available variables:
 

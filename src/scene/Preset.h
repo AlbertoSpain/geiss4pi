@@ -87,6 +87,11 @@ struct Preset {
         std::shared_ptr<const Expression> waveAmplitude;
         std::shared_ptr<const Expression> waveBrightness;
         std::shared_ptr<const Expression> cycleSpeed;
+        // v4b: beat response. `base` is the static beat.* value; the result
+        // is still multiplied by the decaying beat impulse afterwards.
+        std::shared_ptr<const Expression> beatFlash;
+        std::shared_ptr<const Expression> beatZoomKick;
+        std::shared_ptr<const Expression> beatRotateKick;
     } perFrame;
 
     float transitionS = 2.0f;

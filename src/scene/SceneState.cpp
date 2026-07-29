@@ -160,9 +160,15 @@ void SceneState::update(float dt, const MusicalState& music) {
     float bassToZoom = lerp(from.audioMod.bassToZoom, to.audioMod.bassToZoom, t);
     float trebleToBrightness = lerp(from.audioMod.trebleToBrightness, to.audioMod.trebleToBrightness, t);
 
-    float zoomKick = lerp(from.beat.zoomKick, to.beat.zoomKick, t) * beatImpulse_;
-    float rotateKick = lerp(from.beat.rotateKick, to.beat.rotateKick, t) * beatImpulse_;
-    float flashAmount = lerp(from.beat.flash, to.beat.flash, t) * beatImpulse_;
+    float zoomKick =
+        eq(from.perFrame.beatZoomKick, from.beat.zoomKick, to.perFrame.beatZoomKick, to.beat.zoomKick) *
+        beatImpulse_;
+    float rotateKick = eq(from.perFrame.beatRotateKick, from.beat.rotateKick,
+                          to.perFrame.beatRotateKick, to.beat.rotateKick) *
+                       beatImpulse_;
+    float flashAmount =
+        eq(from.perFrame.beatFlash, from.beat.flash, to.perFrame.beatFlash, to.beat.flash) *
+        beatImpulse_;
 
     paletteCyclePhase_ += cycleSpeed * dt * pace_;
 
