@@ -9,9 +9,11 @@ done. This document describes the target design; implementation lands in Phase 6
 - **Base**: Raspberry Pi OS Lite (64-bit/arm64) — the officially recommended build for
   the Pi 3B+ (its Cortex-A53 cores are 64-bit capable; 32-bit is only for much older
   models). Full vc4 KMS driver, BlueZ, and PipeWire support, minimal footprint.
-- **Builder**: [pi-gen](https://github.com/RPi-Distro/pi-gen) with a custom stage
-  (`image/stage-geiss4pi/`) layered after `stage2`. Reproducible builds via Docker
-  (`build-docker.sh`).
+- **Builder**: [pi-gen](https://github.com/RPi-Distro/pi-gen), `bookworm-arm64` branch,
+  with a custom stage (`image/stage-geiss4pi/`) layered after `stage2` in place of the
+  desktop/recommended-software stages. Built locally via `image/build-image.sh` (Docker,
+  `build-docker.sh`) — internal proof-of-concept for now, see
+  [image/README.md#pi-gen-stage](../image/README.md#pi-gen-stage).
 
 ## Image contents (custom stage)
 
@@ -30,11 +32,33 @@ done. This document describes the target design; implementation lands in Phase 6
 5. **Boot experience**: quiet boot (`quiet loglevel=0`, no rainbow splash, disabled
    getty on tty1), custom splash → engine takes over the display via DRM/KMS within a
    few seconds.
-6. **config.txt**: `dtoverlay=vc4-kms-v3d`, `gpu_mem=128`, HDMI audio enabled.
+6. **config.txt**: `dtoverlay=vc4-kms-v3d`, `gpu_mem=128`, HDMI audio enabled,
+   `dtoverlay=disable-wifi` (see [Networking model](#networking-model)).
 7. **First boot**: filesystem expansion, unique hostname/BT name, then the in-engine
    tutorial ([controls.md](controls.md)).
 8. **Robustness** (post-v1): optional read-only rootfs with overlayfs — appliances get
    their power cut, the SD card must survive it.
+
+## Networking model
+
+The appliance has no persistent network dependency: audio comes in over
+Bluetooth A2DP, video goes out over HDMI/jack, and neither needs an IP
+address. Onboard Wi-Fi is disabled permanently at the firmware level
+(`dtoverlay=disable-wifi` in `config.txt`, set by `stage-geiss4pi/00-run.sh`)
+rather than just left unconfigured — the Pi 3B+'s Wi-Fi and Bluetooth share
+one antenna/radio, and running with Wi-Fi off measurably reduced A2DP
+microcuts under render load (see the A2DP troubleshooting section in
+[image/README.md](../image/README.md)). It also means there's no radio left
+to accidentally associate with a network and expose the appliance.
+
+RJ45 + DHCP covers the one case that does need a network: pulling new
+presets/code from the repo. NetworkManager brings Ethernet up automatically
+with no configuration (Raspberry Pi OS Bookworm default). The on-screen
+menu's **Update From Repo** action runs `image/self-update.sh` (`git pull`
+--ff-only, rebuild, `install.sh`) via a narrow sudoers whitelist
+(`image/geiss4pi-sudoers`) — no SSH, no typing beyond confirming the menu
+item. Usage: plug Ethernet in, open the menu, confirm, unplug once the
+engine restarts itself.
 
 ## Audio routing model
 

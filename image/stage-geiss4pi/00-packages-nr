@@ -1,0 +1,27 @@
+# Runtime + build packages for the geiss4pi appliance image (docs/image-build.md).
+# Installed with --no-install-recommends (pi-gen's "-nr" package-list convention).
+#
+# Build tools stay on the FINAL image, not just at image-build time: the
+# appliance rebuilds itself in place (image/self-update.sh, "Update From
+# Repo" in the on-screen menu) rather than shipping prebuilt binaries that
+# would need a matching cross-compile pipeline to refresh.
+
+# --- build toolchain (also used once, here, to compile the initial binary
+# inside this very stage -- see 01-run-chroot.sh) ---
+git cmake g++ pkg-config
+libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev
+libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev
+libpipewire-0.3-dev libinput-dev
+
+# --- runtime (mirrors image/packages.txt) ---
+pipewire pipewire-pulse wireplumber
+# Grants PipeWire's audio threads realtime scheduling -- without it the
+# renderer saturating the Pi 3B+ starves the Bluetooth audio stream until
+# A2DP disconnects (confirmed on hardware).
+rtkit
+# PipeWire's Bluetooth plugin: without it there is no A2DP profile at all.
+libspa-0.2-bluetooth
+pulseaudio-utils
+bluez
+fonts-dejavu-core
+python3-dbus python3-gi

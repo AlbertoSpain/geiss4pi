@@ -70,7 +70,7 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 - [ ] Real TFLite/ONNX model for L2
 - [ ] Full L3 directive schema (timing hints, parameter envelopes)
 
-## Phase 6 — Appliance image (scaffold only, not yet buildable end-to-end)
+## Phase 6 — Appliance image (pi-gen stage exists, unbuilt/unvalidated end-to-end)
 
 - [x] arm64 cross-compilation toolchain file (`cmake/toolchain-arm64.cmake`) --
       **not yet validated against a real sysroot**
@@ -78,7 +78,13 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
       script, manual-provisioning instructions
 - [x] PipeWire combined HDMI+jack sink + output-mode switching (`AudioOutput`, via
       `pactl`) -- **not yet validated on real Pi audio hardware**
-- [ ] Actual pi-gen custom stage (Docker build → flashable `.img`)
+- [x] Appliance self-update ("Update From Repo" menu item → `image/self-update.sh`:
+      `git pull` + rebuild + `install.sh`) -- relies on RJ45+DHCP, no persistent
+      network otherwise; onboard Wi-Fi disabled permanently (`dtoverlay=disable-wifi`)
+- [x] pi-gen custom stage (`image/stage-geiss4pi/` + `image/build-image.sh`, Docker
+      build → flashable `.img`) -- **written but not yet actually built/booted; a real
+      run needs Docker started locally and takes 30–90+ min under QEMU emulation**
+- [ ] Validate the built image boots and passes the checklist below on real hardware
 - [ ] Read-only rootfs option
 - [ ] Release validation checklist ([image-build.md](image-build.md))
 

@@ -6,3 +6,8 @@ build/
 compile_commands.json
 .cache/
 __pycache__/
+
+# pi-gen build scratch (image/build-image.sh clones pi-gen itself here)
+/image/.pi-gen/
+# real credentials -- only image/pi-gen-config.example is tracked
+/image/pi-gen-config

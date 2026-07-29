@@ -1,14 +1,20 @@
 # Appliance image scaffold
 
 This directory holds the concrete artifacts referenced by
-[docs/image-build.md](../docs/image-build.md): package list, systemd units, and
-first-boot provisioning. **Status: scaffold, not yet wired into an actual
-pi-gen build** -- see docs/roadmap.md Phase 6. What exists today lets you
-provision a *manually installed* Raspberry Pi OS Lite system to boot straight
-into geiss4pi; turning this into a one-command flashable image via
-[pi-gen](https://github.com/RPi-Distro/pi-gen) is future work (needs Docker,
-loop devices, and meaningful build time -- best done once the engine itself
-has been validated on real hardware).
+[docs/image-build.md](../docs/image-build.md): package list, systemd units,
+first-boot provisioning, and the `stage-geiss4pi/` pi-gen stage that turns all
+of it into a flashable image. **Status: internal proof-of-concept** -- see
+docs/roadmap.md Phase 6. Two ways to get a running appliance:
+
+- **Manual install**, on a stock Raspberry Pi OS Lite system you already
+  flashed yourself -- see [Install / update from a checkout](#install--update-from-a-checkout)
+  below.
+- **Flashable image**, built locally with `image/build-image.sh` (needs
+  Docker) -- see [pi-gen stage](#pi-gen-stage) below.
+
+Once a Pi is running either way, it never needs a persistent network
+connection: plug Ethernet (DHCP, no configuration) only when using the
+on-screen menu's *Update From Repo*, then unplug.
 
 ## Files
 
@@ -21,7 +27,8 @@ has been validated on real hardware).
 | `bt-agent.py` + `geiss4pi-bt-agent.service` | Persistent auto-confirming pairing agent (DisplayYesNo: the phone shows a 6-digit confirm code, the Pi side auto-accepts; systemd service, not one-shot) -- without it, pairing/reconnection requests that need any confirmation fail once no interactive `bluetoothctl` session is around to answer them (see file for the real-hardware symptom) |
 | `bt-helper.sh` | bluetoothctl wrapper used by the setup wizard's live Pairing step (discoverable-on/off, status) -- keeps all BlueZ interaction out of the C++ so it's editable/testable over SSH (docs/controls.md#first-boot-setup-wizard) |
 | `wireplumber-bluez-headless.conf` | WirePlumber drop-in that disables logind seat-monitoring -- without it, no A2DP endpoint is ever registered on a headless system, so phones pair but can't connect audio (see file for the real-hardware symptom) |
-| `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot`, so the on-screen menu's *Shut Down* works (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
+| `geiss4pi-sudoers` | sudoers drop-in letting the unprivileged service user run `systemctl poweroff`/`reboot` (*Shut Down*) and `self-update.sh` (*Update From Repo*) (install to `/etc/sudoers.d/geiss4pi`, mode 0440) |
+| `self-update.sh` | Appliance self-update: `git pull` + rebuild + `install.sh`, run as the `geiss4pi` user via sudo from the on-screen menu's *Update From Repo*; logs to `/opt/geiss4pi/update.log` |
 | `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence; Jack-only output was verified clean, HDMI needed double headroom) |
 | `pipewire-appliance.conf` | Forces a >= 1024-sample quantum: nothing here needs low latency, and fatter cycles buy scheduling slack next to a GPU-saturating renderer |
 | `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,wireplumber}.service.d/`) |
@@ -153,8 +160,34 @@ FIFO shares the HDMI peripheral with the video scanout the renderer drives at
 installing them. Verify with `pw-top`: the HDMI sink's ERR counter must stay
 flat while the visualizer runs.
 
-## Later: pi-gen stage
+## Pi-gen stage
 
-Phase 6 will add a `stage-geiss4pi/` pi-gen stage that automates exactly the
-steps above (plus a custom boot splash and read-only rootfs option) into a
-flashable `.img`, built via `pi-gen`'s Docker-based `build-docker.sh`.
+`stage-geiss4pi/` automates the manual install above (plus Wi-Fi being
+permanently disabled and a forced 720p mode, see below) into a flashable
+`.img`, layered after pi-gen's `stage2` (base Raspberry Pi OS Lite) in place
+of the desktop/recommended-software stages this appliance has no use for.
+
+```sh
+cp image/pi-gen-config.example image/pi-gen-config   # edit FIRST_USER_PASS
+./image/build-image.sh                                # needs Docker running
+```
+
+This clones [pi-gen](https://github.com/RPi-Distro/pi-gen) (`bookworm-arm64`
+branch) into `image/.pi-gen/` (gitignored), copies `stage-geiss4pi/` into it,
+and runs `build-docker.sh`. Expect 30–90+ minutes under QEMU arm64 emulation
+on a non-arm64 build host; the resulting image itself has zero emulation
+overhead at runtime. Output lands in `image/.pi-gen/deploy/`.
+
+`stage-geiss4pi/00-run.sh` clones the public repo straight into the image
+(`/opt/geiss4pi-src`, HTTPS, no deploy key) and disables Wi-Fi at the
+`config.txt` level (`dtoverlay=disable-wifi`) — the combo Wi-Fi/BT chip
+shares an antenna, and this appliance only ever needs Ethernet, on demand,
+for *Update From Repo*. `01-run-chroot.sh` creates the `geiss4pi` user,
+builds the engine, and installs everything `install.sh` would on a live
+system — except it only ever calls `systemctl enable`, never
+`start`/`stop`/`restart` or `loginctl`, since the pi-gen build chroot has no
+running systemd/D-Bus to talk to.
+
+`ENABLE_SSH=1` in the example config is for debugging this internal image
+during development; reconsider before treating this as anything beyond a
+proof of concept.

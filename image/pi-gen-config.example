@@ -1,0 +1,22 @@
+# Config for pi-gen, consumed by image/build-image.sh (bookworm-arm64 branch).
+# Copy this file to `image/pi-gen-config` (gitignored) and set a real
+# FIRST_USER_PASS before building -- never commit that file.
+
+IMG_NAME='geiss4pi'
+RELEASE=bookworm
+TARGET_HOSTNAME=geiss4pi
+DEPLOY_COMPRESSION=none
+
+# stage-geiss4pi replaces stage3+ (desktop/recommended-software/etc, which
+# this appliance has no use for) but still needs stage0-2 for the base
+# Raspberry Pi OS Lite system underneath it.
+STAGE_LIST="stage0 stage1 stage2 stage-geiss4pi"
+
+FIRST_USER_NAME=pi
+FIRST_USER_PASS=change-me-before-building
+PASSWORDLESS_SUDO=1
+
+# SSH is for debugging this internal proof-of-concept image over the
+# RJ45+DHCP link during development. Reconsider before any public release --
+# the appliance's normal operating mode has no persistent network at all.
+ENABLE_SSH=1
