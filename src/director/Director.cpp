@@ -89,17 +89,27 @@ void Director::update(float dt, const MusicalState& music) {
 
     // Section-change detection: novelty spike vs. an adaptive threshold, same
     // shape as Analyzer's beat detector. On a genuine section change, land a
-    // preset switch on the next beat rather than mid-phrase.
+    // preset switch on the next beat rather than mid-phrase. Tuned down
+    // (2.5 sigma / 0.03 floor -> 2.0 / 0.015) after on-device observation:
+    // transitions almost always came from the idle timer, i.e. real section
+    // changes were sailing under the old threshold.
     const float alpha = 0.03f;
     noveltyAvg_ = (1.f - alpha) * noveltyAvg_ + alpha * music.novelty;
     float diff = music.novelty - noveltyAvg_;
     noveltyVar_ = (1.f - alpha) * noveltyVar_ + alpha * diff * diff;
-    float threshold = noveltyAvg_ + 2.5f * std::sqrt(std::max(noveltyVar_, 1e-6f));
+    float threshold = noveltyAvg_ + 2.f * std::sqrt(std::max(noveltyVar_, 1e-6f));
 
-    bool sectionChange = music.novelty > threshold && music.novelty > 0.03f && sectionRefractory_ <= 0.f;
-    if (sectionChange && music.beat && scene_.presetCount() > 1) {
+    // Latch the spike and wait (briefly) for a beat instead of requiring both
+    // on the same frame -- see pendingSectionChange_ in Director.h.
+    if (music.novelty > threshold && music.novelty > 0.015f && sectionRefractory_ <= 0.f) {
+        pendingSectionChange_ = 2.f;
+    } else {
+        pendingSectionChange_ = std::max(0.f, pendingSectionChange_ - dt);
+    }
+    if (pendingSectionChange_ > 0.f && music.beat && scene_.presetCount() > 1) {
         applySectionChange(music);
         sectionRefractory_ = 20.f; // don't re-trigger for a while, even on a residual false positive
+        pendingSectionChange_ = 0.f;
         idleTimer_ = 0.f;
         return;
     }

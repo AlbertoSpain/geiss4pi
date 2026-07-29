@@ -47,6 +47,11 @@ private:
     float noveltyAvg_ = 0.f;
     float noveltyVar_ = 0.f;
     float sectionRefractory_ = 5.f; // startup grace period: let novelty stats settle first
+    // A detected spike is latched here (seconds of patience left) and lands
+    // on the NEXT beat. Requiring spike and beat on the same frame (the old
+    // logic) missed most sections on real hardware: the adaptive threshold
+    // rises fast enough to swallow the spike before a beat frame arrives.
+    float pendingSectionChange_ = 0.f;
 
     // Level 2: smoothed feature aggregate + periodic mood classification.
     MoodClassifier* moodClassifier_ = nullptr;
