@@ -10,15 +10,14 @@ and steer the effects live with a keyboard — like a game, or like a VJ instrum
 
 ## See it in action
 
+https://github.com/user-attachments/assets/dce0239d-2c84-4076-9904-836c6a651d7c
+
+
 <p align="center">
   <img src="media/menu.jpg" alt="geiss4pi settings menu running on a TV" width="800">
 </p>
 
 The on-screen menu makes the visualizer feel like a dedicated living-room appliance.
-
-
-https://github.com/user-attachments/assets/dce0239d-2c84-4076-9904-836c6a651d7c
-
 
 
 ## Highlights
