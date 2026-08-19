@@ -35,6 +35,96 @@ The on-screen menu makes the visualizer feel like a dedicated living-room applia
   into the visualizer, with a simple on-screen configuration menu (Recalbox/Kodi style)
   and a first-boot tutorial.
 
+## Install on a Raspberry Pi 3B+
+
+This installs geiss4pi as a dedicated appliance on a stock **Raspberry Pi OS Lite
+(64-bit)** system. You need a Pi 3B+, a 16 GB or larger microSD card, HDMI display,
+keyboard, network connection for installation, and a stable 5.1 V / 2.5 A power supply.
+
+### 1. Write Raspberry Pi OS Lite
+
+1. Download and open the official
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on a computer with a
+   microSD card reader.
+2. Select **Raspberry Pi 3** as the device, then choose **Raspberry Pi OS Lite
+   (64-bit)**. Use the Lite edition: geiss4pi renders directly through DRM/KMS and does
+   not need a graphical desktop.
+3. Select the microSD card. Writing the image erases everything currently on that card.
+4. In **OS Customisation**, set:
+   - a hostname, for example `geiss4pi`;
+   - your administrator username and password;
+   - locale, time zone, and keyboard layout;
+   - Wi-Fi credentials, or plan to connect Ethernet;
+   - **Remote Access → Enable SSH**, using either your password or a public key.
+5. Write and verify the card, insert it into the Pi, connect HDMI and the network, then
+   power it on. After the first boot, connect from your computer:
+
+   ```sh
+   ssh <your-user>@geiss4pi.local
+   ```
+
+   If `.local` name resolution is unavailable, use the Pi's IP address instead. See
+   Raspberry Pi's [official headless setup guide](https://www.raspberrypi.com/documentation/computers/getting-started.html#headless-remote-setup)
+   for more detail.
+
+### 2. Install dependencies and build
+
+Run the following commands on the Pi over SSH:
+
+```sh
+sudo apt update
+sudo apt full-upgrade -y
+sudo apt install --no-install-recommends -y \
+  git cmake g++ pkg-config \
+  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev \
+  libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev \
+  libpipewire-0.3-dev libinput-dev \
+  pipewire pipewire-pulse wireplumber bluez libspa-0.2-bluetooth \
+  pulseaudio-utils rtkit fonts-dejavu-core python3-dbus python3-gi
+
+git clone https://github.com/AlbertoSpain/geiss4pi.git
+cd geiss4pi
+cmake -B build -DGEISS4PI_PLATFORM=SDL
+cmake --build build -j"$(nproc)"
+```
+
+Raspberry Pi OS normally enables the full KMS driver already. Check
+`/boot/firmware/config.txt` (older releases use `/boot/config.txt`) and ensure these
+settings appear once:
+
+```text
+dtoverlay=vc4-kms-v3d
+gpu_mem=128
+```
+
+### 3. Install the appliance and reboot
+
+From the cloned repository:
+
+```sh
+cd ~/geiss4pi
+sudo ./image/install.sh
+sudo reboot
+```
+
+The installer creates the dedicated `geiss4pi` service user, installs the binary and
+presets under `/opt/geiss4pi`, configures Bluetooth A2DP and the PipeWire audio stack,
+enables realtime audio priority, and starts geiss4pi automatically at boot.
+
+After reboot, use a keyboard connected to the Pi to complete the on-screen setup wizard
+and pair the phone that will stream music. Confirm the installation over SSH with:
+
+```sh
+systemctl is-active geiss4pi.service
+git -C ~/geiss4pi remote get-url origin
+```
+
+The expected results are `active` and
+`https://github.com/AlbertoSpain/geiss4pi.git`. Once installed, the settings menu's
+**Update From Repo** action pulls, rebuilds, and reinstalls the latest public version.
+See [image/README.md](image/README.md) for maintenance and audio troubleshooting, and
+[docs/testing-on-pi.md](docs/testing-on-pi.md) for detailed hardware validation.
+
 ## VJ quick guide
 
 The keyboard turns geiss4pi into a live visual instrument. These controls apply while

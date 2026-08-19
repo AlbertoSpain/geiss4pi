@@ -78,7 +78,7 @@ Reboot after changing this: `sudo reboot`.
 ## 4. Build geiss4pi
 
 ```sh
-git clone git@github.com:techture-es/geiss4pi.git
+git clone https://github.com/AlbertoSpain/geiss4pi.git
 cd geiss4pi
 cmake -B build -DGEISS4PI_PLATFORM=SDL
 cmake --build build -j4
