@@ -73,9 +73,19 @@ bool PipeWireSource::start(RingBuffer& out) {
     // `stream.capture.sink=true` is what makes this an input stream that
     // listens to the default sink's monitor, i.e. "whatever is playing" --
     // Bluetooth A2DP, local files, USB input, all the same to the engine.
-    pw_properties* props =
-        pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE,
-                           "Music", PW_KEY_STREAM_CAPTURE_SINK, "true", nullptr);
+    // This stream only observes the sink monitor to drive the visuals. It
+    // must never become part of the audio playback deadline: if the Pi is
+    // overloaded, dropping/staling visualization samples is preferable to
+    // making the HDMI/jack graph wait and producing an audible xrun.
+    //
+    // Keep PW_STREAM_FLAG_RT_PROCESS below (the callback is RT-safe and should
+    // normally consume each buffer promptly). PW_KEY_NODE_ASYNC changes graph
+    // scheduling, not the stream dequeue/queue contract; do not confuse it
+    // with PW_STREAM_FLAG_ASYNC, which would require a different callback
+    // design.
+    pw_properties* props = pw_properties_new(
+        PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Music",
+        PW_KEY_STREAM_CAPTURE_SINK, "true", PW_KEY_NODE_ASYNC, "true", nullptr);
 
     impl_->stream = pw_stream_new_simple(pw_thread_loop_get_loop(impl_->loop), "geiss4pi-capture", props,
                                           &streamEvents(), impl_.get());
