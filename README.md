@@ -228,4 +228,5 @@ but not recommended. See [docs/vision.md](docs/vision.md) for the supported setu
 
 ## License
 
-TBD (source-available; Geiss itself is a spiritual inspiration, no code is reused).
+geiss4pi is licensed under the [GNU General Public License v3.0](LICENSE).
+Geiss is a spiritual inspiration; no Geiss code is reused.
