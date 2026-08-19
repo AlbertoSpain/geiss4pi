@@ -15,7 +15,7 @@ and steer the effects live with a keyboard — like a game, or like a VJ instrum
 </p>
 
 The on-screen menu makes the visualizer feel like a dedicated living-room appliance.
-[Watch a short video of geiss4pi reacting to music](media/geiss.mp4).
+[Watch a short video of geiss4pi reacting to music](media/geiss.mov).
 
 ## Highlights
 
