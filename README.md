@@ -35,6 +35,34 @@ The on-screen menu makes the visualizer feel like a dedicated living-room applia
   into the visualizer, with a simple on-screen configuration menu (Recalbox/Kodi style)
   and a first-boot tutorial.
 
+## VJ quick guide
+
+The keyboard turns geiss4pi into a live visual instrument. These controls apply while
+the visualizer is on screen; when the settings menu is open, the same keys navigate the
+menu instead.
+
+| Goal | Keys |
+| --- | --- |
+| Choose a scene | `1`–`9` presets, `0` preset 10, `N`/`P` next/previous, `Space` random |
+| Shape the motion | Arrows zoom/rotate, `W`/`S` feedback (trail length), `F` flash |
+| Change the look | `C` palette, `V` waveform, `E` effect family, `K` mirror/kaleidoscope, `[`/`]` density |
+| Control the session | `A` auto director, `R` reset live overrides, `Tab` diagnostics HUD, `Esc` settings |
+
+**Important: most live adjustments are sticky.** Zoom, rotation, feedback, palette,
+waveform, effect, mirror, and density changes remain active when presets change —
+including changes made by the auto director. For example, after pressing `E` or `K`,
+new presets keep that effect family or mirror style while their other parameters change.
+
+Press **`R`** at any time to clear every live override and return fully to the current
+preset's intended look. Overrides are session-only: restarting geiss4pi also clears them.
+
+With **Auto Director** enabled, the configured *Preset Interval* is the inactivity
+threshold after which it schedules a transition on the next detected beat; musical
+section changes can trigger one earlier. A useful VJ workflow is to let the director
+choose scenes, intervene temporarily with the live controls, then press `R` to hand the
+complete look back to the presets. See [docs/controls.md](docs/controls.md) for the full
+control model.
+
 ## Architecture at a glance
 
 ```
@@ -87,10 +115,6 @@ internal render resolution as a fraction of the actual display mode (1/3, 1/2, o
 native capped at 1080p). The upscale is always bilinear, so lower settings look
 softly blurred, never pixelated. Defaults: `high` on desktop, `medium` on the Pi
 (e.g. 960×540 → 1920×1080).
-
-Live controls: `1`-`9` presets, `Space` random, arrows zoom/rotate, `W`/`S` feedback,
-`F` flash, `C` palette, `V` waveform, `E` effect type, `K` mirror, `[`/`]` density, `A`
-auto director, `Esc` menu, `Tab` HUD — see [docs/controls.md](docs/controls.md).
 
 On the Raspberry Pi, a bare `./build/geiss4pi` is enough: with no desktop session
 around, the binary selects `SDL_VIDEODRIVER=kmsdrm` itself (and renices itself to
