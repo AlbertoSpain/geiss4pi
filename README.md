@@ -8,6 +8,15 @@ geiss4pi turns a Raspberry Pi into a plug-and-play **music visualization applian
 stream music to it over Bluetooth, watch psychedelic visuals react on your TV over HDMI,
 and steer the effects live with a keyboard — like a game, or like a VJ instrument for venues.
 
+## See it in action
+
+<p align="center">
+  <img src="media/menu.jpeg" alt="geiss4pi settings menu running on a TV" width="800">
+</p>
+
+The on-screen menu makes the visualizer feel like a dedicated living-room appliance.
+[Watch a short video of geiss4pi reacting to music](media/geiss.mp4).
+
 ## Highlights
 
 - **Geiss-style rendering engine** — the classic *draw waveform → warp the frame* feedback
