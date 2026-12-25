@@ -724,9 +724,9 @@ int main(int argc, char** argv) {
     {
         // Manual update path (image/README.md#updating): plug Ethernet (DHCP,
         // no configuration needed), pick this, confirm, unplug once the
-        // engine restarts itself -- no SSH, no typing beyond Enter. Runs
-        // image/self-update.sh (git pull + rebuild + reinstall) via the
-        // sudoers whitelist; progress is logged to /opt/geiss4pi/update.log,
+        // engine restarts itself (or the Pi reboots) -- no SSH, no typing
+        // beyond Enter. Runs image/self-update.sh (git pull + rebuild +
+        // reinstall) via the sudoers whitelist; progress is logged to /opt/geiss4pi/update.log,
         // not surfaced in the UI yet (this is the first, internal cut).
         MenuItem updateItem;
         updateItem.label = "Update From Repo";

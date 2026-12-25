@@ -83,13 +83,18 @@ for unit in pipewire.service pipewire.socket pipewire-pulse.service \
                     "/etc/systemd/user/$unit.d/99-geiss4pi-appliance-only.conf"
 done
 
+# Tells self-update.sh to reboot; cleared by the reboot itself (/run is tmpfs).
+# Set as soon as it's known: a re-run after a failure below would find the
+# drop-ins already in place and no longer see a change.
+[ "$NEED_REBOOT" = 0 ] || touch /run/geiss4pi-reboot-required
+
 install -m 0440 "$REPO/image/geiss4pi-sudoers" /etc/sudoers.d/geiss4pi
 
 install -m 0644 "$REPO/image/geiss4pi.service" "$REPO/image/geiss4pi-first-boot.service" \
                 "$REPO/image/geiss4pi-bt-agent.service" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable geiss4pi-first-boot.service geiss4pi-bt-agent.service geiss4pi.service >/dev/null 2>&1
-systemctl restart geiss4pi-bt-agent.service
+systemctl restart geiss4pi-bt-agent.service || echo "warning: Bluetooth pairing agent failed to start" >&2
 systemctl start geiss4pi.service
 
 if [ "$NEED_REBOOT" = 1 ]; then

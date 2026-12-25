@@ -7,7 +7,7 @@
 
 # Shallow, HTTPS (no deploy key needed -- this is also what the appliance's
 # own self-update pulls from later, image/self-update.sh).
-git clone --depth 1 https://github.com/techture-es/geiss4pi.git \
+git clone --depth 1 https://github.com/AlbertoSpain/geiss4pi.git \
     "${ROOTFS_DIR}/opt/geiss4pi-src"
 
 CONFIG_TXT="${ROOTFS_DIR}/boot/firmware/config.txt"
