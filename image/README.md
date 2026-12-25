@@ -31,7 +31,7 @@ on-screen menu's *Update From Repo*, then unplug.
 | `self-update.sh` | Appliance self-update: `git pull` + rebuild + `install.sh` on whichever checkout the running install came from (`/opt/geiss4pi/src-path`, recorded by install.sh), invoked from the on-screen menu's *Update From Repo*; logs to `/opt/geiss4pi/update.log` |
 | `wireplumber-alsa-headroom.conf` | ALSA headroom + no sink suspend -- fixes the vc4 HDMI sink's constant xruns under render load (see file for the real-hardware `pw-top` evidence; Jack-only output was verified clean, HDMI needed double headroom) |
 | `pipewire-appliance.conf` | Forces a >= 2048-sample quantum (nothing here needs low latency; fatter cycles buy scheduling slack next to a GPU-saturating renderer) and lets the graph run at the stream's native 44.1kHz so the CPU-heavy resampler drops out of the A2DP path |
-| `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,wireplumber}.service.d/`) |
+| `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/pipewire-pulse/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,pipewire-pulse,wireplumber}.service.d/`). pipewire-pulse matters because it hosts the HDMI+jack combined sink |
 | `security-limits-audio.conf` | PAM hard caps (`@audio` rtprio/memlock) that make the drop-in above applicable -- an unprivileged user manager cannot exceed its own hard limits (install to `/etc/security/limits.d/`) |
 | `systemd-user-audio-appliance-only.conf` | `ConditionUser=geiss4pi` drop-in for the PipeWire/WirePlumber user units *and their sockets*: an interactive SSH/console login must not socket-activate a second audio stack that fights the appliance session over ALSA devices and the BlueZ media registration (heard on hardware as A2DP cutting out the moment `pw-top`/`pactl` ran over SSH) |
 | `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
@@ -126,6 +126,14 @@ sudo XDG_RUNTIME_DIR=/run/user/$(id -u geiss4pi) pactl list short sinks
 # Rule out thermal/undervoltage throttling (0x0 = clean):
 vcgencmd get_throttled && vcgencmd measure_temp
 ```
+
+Two cheap things to check first:
+
+- **Is the build optimized?** `grep CMAKE_BUILD_TYPE build/CMakeCache.txt` must say
+  `Release`. Checkouts older than that default were built at `-O0`.
+- **Is "Both" needed?** *Menu → Audio Output* defaults to HDMI + jack, which adds a
+  mixing/resampling stage and a second clock domain to the playback path. If only
+  one output is connected, select just that one.
 
 If drops persist with the updated unit, retest with a lower render load
 (*Menu → Quality → Low*, or the `quality` key in

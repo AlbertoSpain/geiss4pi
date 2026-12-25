@@ -149,14 +149,18 @@ vec2 turbulenceUv(vec2 p, float t) {
 // Lissajous is evaluated once per frame on the CPU (Renderer::journeyCenter,
 // which must stay formula-identical) and fed in as the journeyCtr uniform --
 // it used to cost 4 transcendentals per pixel for a per-frame constant.
+//
+// rotateVec applies the polar warps' angular offset directly: identical to
+// going through atan(c.y, c.x) and back, minus the per-pixel atan.
 inline const char* kJourneyFn = R"GLSL(
+vec2 rotateVec(vec2 v, float a) {
+    float s = sin(a), c = cos(a);
+    return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
 vec2 journeyCenter(float t) { return journeyCtr; }
 vec2 journeyUv(vec2 uv, float t) {
     vec2 center = journeyCenter(t);
-    vec2 c = uv - center;
-    float r = max(length(c), 0.0001);
-    float a = atan(c.y, c.x) + rotate;
-    vec2 warped = vec2(cos(a), sin(a)) * (r * zoom) + center;
+    vec2 warped = rotateVec(uv - center, rotate) * zoom + center;
     warped += turbulenceUv(uv * 4.0, t) * (0.008 + wobble * 0.025) * (0.5 + treble * 0.7);
     return warped;
 }
@@ -235,33 +239,22 @@ inline std::string withMeshDisplacement(std::string src, bool es) {
 }
 
 // ---------------------------------------------------------------------------
-// Present pass: blit the effect FBO to the screen.
+// Present pass: blit the effect FBO to the screen, plus the beat flash (added
+// here rather than as a second fullscreen blended quad at display resolution).
 // ---------------------------------------------------------------------------
 inline const std::string kPresentFragCore = std::string(kPreambleCore) + R"GLSL(
 uniform sampler2D tex;
+uniform float flash;
 in vec2 vUv;
 out vec4 fragColor;
-void main() { fragColor = vec4(texture(tex, vUv).rgb, 1.0); }
+void main() { fragColor = vec4(texture(tex, vUv).rgb + vec3(flash), 1.0); }
 )GLSL";
 
 inline const std::string kPresentFragES = std::string(kPreambleFragES) + R"GLSL(
 uniform sampler2D tex;
+uniform float flash;
 varying vec2 vUv;
-void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb, 1.0); }
-)GLSL";
-
-// ---------------------------------------------------------------------------
-// Solid fullscreen color (used for the beat flash overlay).
-// ---------------------------------------------------------------------------
-inline const std::string kSolidFragCore = std::string(kPreambleCore) + R"GLSL(
-uniform vec3 color;
-out vec4 fragColor;
-void main() { fragColor = vec4(color, 1.0); }
-)GLSL";
-
-inline const std::string kSolidFragES = std::string(kPreambleFragES) + R"GLSL(
-uniform vec3 color;
-void main() { gl_FragColor = vec4(color, 1.0); }
+void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb + vec3(flash), 1.0); }
 )GLSL";
 
 // ---------------------------------------------------------------------------
@@ -369,17 +362,15 @@ void main() {
     vec2 center = journeyCenter(time);
     vec2 c = uv - center;
     float r = length(c);
-    float ang = atan(c.y, c.x);
     // Damp all angular motion near the center: an exact per-pixel polar warp
     // otherwise winds content infinitely around its fixed point (the "black
     // hole" artifact -- Geiss's coarse interpolated warp grid had no such
     // singularity). Outer spirals are unaffected.
     float spin = smoothstep(0.0, 0.15, r);
-    ang += (rotate + swirl * r) * spin;
+    float ang = (rotate + swirl * r) * spin;
     ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0) * spin;
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0) * spin;
-    float rr = r * zoom;
-    vec2 warped = vec2(cos(ang), sin(ang)) * rr + center;
+    vec2 warped = rotateVec(c, ang) * zoom + center;
     // Enhanced multi-layer turbulence for richer organic motion
     vec2 turb1 = turbulenceUv(uv * 4.0, time) * (0.01 + wobble * 0.03) * (0.4 + treble * 0.8);
     vec2 turb2 = turbulenceUv(uv * 8.5, time * 0.7) * (0.005 + wobble * 0.015) * (0.3 + treble * 0.5);
@@ -399,17 +390,15 @@ void main() {
     vec2 center = journeyCenter(time);
     vec2 c = uv - center;
     float r = length(c);
-    float ang = atan(c.y, c.x);
     // Damp all angular motion near the center: an exact per-pixel polar warp
     // otherwise winds content infinitely around its fixed point (the "black
     // hole" artifact -- Geiss's coarse interpolated warp grid had no such
     // singularity). Outer spirals are unaffected.
     float spin = smoothstep(0.0, 0.15, r);
-    ang += (rotate + swirl * r) * spin;
+    float ang = (rotate + swirl * r) * spin;
     ang += wobble * 0.1 * sin(time * wobbleSpeed + r * 10.0) * spin;
     ang += density * 0.05 * sin(time * wobbleSpeed * 2.3 + r * 17.0) * spin;
-    float rr = r * zoom;
-    vec2 warped = vec2(cos(ang), sin(ang)) * rr + center;
+    vec2 warped = rotateVec(c, ang) * zoom + center;
     // Single-octave turbulence on the ES/Pi path: the second fine-detail
     // octave (uv * 8.5) is not resolvable at the appliance's reduced internal
     // resolutions and costs another 8 hashes per pixel (the Core/desktop

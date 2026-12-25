@@ -5,6 +5,13 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Without this a plain `cmake -B build` compiles at -O0, which is what the Pi
+# was running. FORCE also upgrades existing build trees (cached empty value) on
+# their next build, so "Update From Repo" picks it up without a reconfigure.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type (Release, RelWithDebInfo, Debug)" FORCE)
+endif()
+
 # GEISS4PI_PLATFORM selects the platform backend:
 #   SDL - desktop development backend (macOS/Linux), default.
 #   KMS - Raspberry Pi appliance backend (DRM/KMS + GBM + EGL + GLES2), not yet implemented.

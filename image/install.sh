@@ -62,7 +62,7 @@ install -m 0644 "$REPO/image/security-limits-audio.conf" /etc/security/limits.d/
 
 # Realtime rlimits for the audio stack's user services (see the file's
 # comments); takes effect on the next boot's PipeWire session.
-for svc in pipewire wireplumber; do
+for svc in pipewire pipewire-pulse wireplumber; do
     cmp -s "$REPO/image/systemd-user-rt-limits.conf" \
            "/etc/systemd/user/$svc.service.d/99-geiss4pi-rt.conf" || NEED_REBOOT=1
     install -d "/etc/systemd/user/$svc.service.d"

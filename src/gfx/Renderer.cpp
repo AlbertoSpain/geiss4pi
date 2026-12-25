@@ -3,6 +3,7 @@
 #include "gfx/Shaders.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -45,6 +46,15 @@ constexpr GLenum kFboFormat = GL_RGB;
 constexpr GLenum kFboType = GL_UNSIGNED_SHORT_5_6_5;
 constexpr GLenum kSpectrumFormat = GL_LUMINANCE; // GLES2 core has no GL_RED
 #endif
+
+// Replaces the bound VBO's whole storage instead of glBufferSubData'ing into
+// it: on vc4, partially updating a buffer that queued draws still read makes
+// the driver flush the frame so far (an extra store + reload of the entire
+// render target) and block the CPU until the GPU is done with it.
+void uploadWaveVerts(const std::vector<float>& verts) {
+    glBufferData(GL_ARRAY_BUFFER, static_cast<long>(verts.size() * sizeof(float)), verts.data(),
+                 GL_STREAM_DRAW);
+}
 } // namespace
 
 Renderer::~Renderer() { shutdown(); }
@@ -204,11 +214,9 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
 
     // Waveform dynamic buffer: vec3 (clipX, clipY, t) per vertex. Line and
     // circle modes draw a triangle-strip ribbon (two vertices per waveform
-    // point -- docs/workplan.md#A4), hence the 2x capacity; dots mode uses
-    // one vertex per point. The overlay pass shares this buffer and its
-    // worst case (grid stamp + starfield + bursts + chasers + comets) is
-    // larger than the ribbon's, hence the 4096 floor.
-    waveCapacity_ = std::max<size_t>(2 * kWaveformPoints, 4096);
+    // point -- docs/workplan.md#A4); dots mode uses
+    // one vertex per point. The overlay pass shares this buffer. Storage is
+    // (re)specified by uploadWaveVerts() on every use.
 #if GEISS4PI_GL_CORE
     glGenVertexArrays(1, &waveVao_);
     // Dots mode sizes points in the vertex shader (gl_PointSize); on the core
@@ -216,14 +224,6 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     glEnable(GL_PROGRAM_POINT_SIZE);
 #endif
     glGenBuffers(1, &waveVbo_);
-#if GEISS4PI_GL_CORE
-    glBindVertexArray(waveVao_);
-#endif
-    glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
-    glBufferData(GL_ARRAY_BUFFER, waveCapacity_ * 3 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
-#if GEISS4PI_GL_CORE
-    glBindVertexArray(0);
-#endif
 
     // Spectrum texture: a 32x1 single-channel strip sampled by the `spectrum`
     // effect. Using a texture (instead of a uniform float array) sidesteps
@@ -244,7 +244,6 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     const std::string& waveVert = useGLES_ ? shaders::kWaveformVertES : shaders::kWaveformVertCore;
     const std::string& waveFrag = useGLES_ ? shaders::kWaveformFragES : shaders::kWaveformFragCore;
     const std::string& presentFrag = useGLES_ ? shaders::kPresentFragES : shaders::kPresentFragCore;
-    const std::string& solidFrag = useGLES_ ? shaders::kSolidFragES : shaders::kSolidFragCore;
 
     effectPrograms_[static_cast<int>(EffectType::WarpFeedback)] = linkProgram(
         quadVert.c_str(), (useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore).c_str(),
@@ -270,7 +269,6 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
         {{0, "aPos"}, {1, "aDisp"}});
 
     presentProgram_ = linkProgram(quadVert.c_str(), presentFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
-    solidProgram_ = linkProgram(quadVert.c_str(), solidFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
     waveformProgram_ = linkProgram(waveVert.c_str(), waveFrag.c_str(), {{0, "aPosT"}});
 
     for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
@@ -282,7 +280,7 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     waveUniforms_.brightness = glGetUniformLocation(waveformProgram_, "brightness");
     waveUniforms_.pointSize = glGetUniformLocation(waveformProgram_, "pointSize");
     presentTexLoc_ = glGetUniformLocation(presentProgram_, "tex");
-    solidColorLoc_ = glGetUniformLocation(solidProgram_, "color");
+    presentFlashLoc_ = glGetUniformLocation(presentProgram_, "flash");
 
     return true;
 }
@@ -300,6 +298,18 @@ void Renderer::resize(int displayWidth, int displayHeight) {
         std::printf("Present filter: linear (%dx%d -> %dx%d)\n", internalW_, internalH_, displayW_,
                     displayH_);
     }
+}
+
+// The clear is not cosmetic: every pass started here overwrites the whole
+// target, but a tile-based GPU (the Pi's vc4) can't know that and would first
+// read the old contents back from SDRAM into its tile buffer. Clearing skips
+// that full-frame read on the memory bus the audio chain shares.
+void Renderer::beginFullscreenPass(unsigned fbo, int w, int h) {
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, w, h);
+    glDisable(GL_BLEND);
+    glClearColor(0.f, 0.f, 0.f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
 }
 
 void Renderer::drawFullscreenQuad() {
@@ -392,27 +402,28 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     unsigned prevTex = texs_[currentIndex_];
     unsigned targetFbo = fbos_[writeIndex];
 
-    // Upload the latest spectrum snapshot (cheap: 32 bytes).
-    uint8_t specBytes[kSpectrumTexSize];
-    for (size_t i = 0; i < kSpectrumTexSize; ++i) {
-        specBytes[i] = static_cast<uint8_t>(std::clamp(spectrumBins[i], 0.f, 1.f) * 255.f);
+    int effectIdx = std::clamp(params.effect, 0, static_cast<int>(EffectType::Count) - 1);
+
+    // Upload the latest spectrum snapshot (only the spectrum effect samples it).
+    if (effectIdx == static_cast<int>(EffectType::Spectrum)) {
+        uint8_t specBytes[kSpectrumTexSize];
+        for (size_t i = 0; i < kSpectrumTexSize; ++i) {
+            specBytes[i] = static_cast<uint8_t>(std::clamp(spectrumBins[i], 0.f, 1.f) * 255.f);
+        }
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, spectrumTex_);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<int>(kSpectrumTexSize), 1, kSpectrumFormat,
+                         GL_UNSIGNED_BYTE, specBytes);
     }
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, spectrumTex_);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<int>(kSpectrumTexSize), 1, kSpectrumFormat,
-                     GL_UNSIGNED_BYTE, specBytes);
 
     // --- Effect pass: writes this frame's base layer into the target FBO. ---
-    int effectIdx = std::clamp(params.effect, 0, static_cast<int>(EffectType::Count) - 1);
     // Per-vertex warp equations route warp_feedback through the mesh variant
     // (schema v4c); every other case keeps the plain fullscreen quad.
     bool meshWarp = effectIdx == static_cast<int>(EffectType::WarpFeedback) &&
                     (params.warpDxFrom || params.warpDyFrom || params.warpDxTo || params.warpDyTo);
     unsigned effectProgram = meshWarp ? meshWarpProgram_ : effectPrograms_[effectIdx];
 
-    glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);
-    glViewport(0, 0, internalW_, internalH_);
-    glDisable(GL_BLEND);
+    beginFullscreenPass(targetFbo, internalW_, internalH_);
     glUseProgram(effectProgram);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, prevTex);
@@ -508,8 +519,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
         if (drawCount > 0) {
-            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(upload.size() * sizeof(float)),
-                            upload.data());
+            uploadWaveVerts(upload);
             glDrawArrays(ribbon ? GL_TRIANGLE_STRIP : GL_POINTS, 0, drawCount);
         }
 #if GEISS4PI_GL_CORE
@@ -526,36 +536,23 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         drawOverlays(params, time);
     }
 
-    glDisable(GL_BLEND);
     currentIndex_ = writeIndex;
 
-    // --- Present pass: blit the frame we just wrote to the default framebuffer. ---
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, displayW_, displayH_);
+    // --- Present pass: blit the frame we just wrote to the default framebuffer,
+    // adding the beat flash. The flash deliberately lives here, outside the
+    // feedback FBO: baked into the persistent trail buffer (as before) it was
+    // re-added on every beat, decaying only via each preset's `feedback`
+    // factor -- on real, steady-beat music that accumulated faster than it
+    // decayed and clipped large parts of the screen to solid white. Applied at
+    // present it is a genuine one-frame pulse with no effect on future frames'
+    // feedback trail.
+    beginFullscreenPass(0, displayW_, displayH_);
     glUseProgram(presentProgram_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
     glUniform1i(presentTexLoc_, 0);
+    glUniform1f(presentFlashLoc_, params.flash);
     drawFullscreenQuad();
-
-    // --- Beat flash: additive fullscreen white quad, drawn straight to the
-    // display *after* the present blit, deliberately outside the feedback
-    // FBO. Drawing it into the feedback texture (as before) meant every
-    // flash got permanently baked into the persistent trail buffer and kept
-    // being re-added on every subsequent beat, decaying only via each
-    // preset's `feedback` factor -- on real, steady-beat music (much more
-    // frequent/regular beats than our synthetic test tone) that accumulated
-    // faster than it decayed and clipped large parts of the screen to solid
-    // white. Rendering it post-present makes it a genuine one-frame pulse
-    // with no effect on future frames' feedback trail.
-    if (params.flash > 0.001f) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glUseProgram(solidProgram_);
-        glUniform3f(solidColorLoc_, params.flash, params.flash, params.flash);
-        drawFullscreenQuad();
-        glDisable(GL_BLEND);
-    }
 }
 
 void Renderer::drawWarpMesh(const RenderParams& params) {
@@ -715,8 +712,6 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         }
     }
 
-    // Point groups drawn with separate brightness/size uniforms (the shared
-    // waveform program has per-draw, not per-vertex, size/brightness).
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     glUseProgram(waveformProgram_);
@@ -728,22 +723,29 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     glBindBuffer(GL_ARRAY_BUFFER, waveVbo_);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    auto drawPts = [&](const std::vector<float>& pts, float brightness, float pointSize) {
-        size_t drawCount = std::min(pts.size() / 3, waveCapacity_);
-        if (drawCount == 0) return;
-        glUniform1f(waveUniforms_.brightness, brightness);
-        glUniform1f(waveUniforms_.pointSize, pointSize);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(drawCount * 3 * sizeof(float)),
-                        pts.data());
-        glDrawArrays(GL_POINTS, 0, static_cast<int>(drawCount));
-    };
     float basePointSize = std::max(2.f, static_cast<float>(internalH_) / 180.f);
+
+    // Point groups need separate brightness/size uniforms (the shared waveform
+    // program has per-draw, not per-vertex, size/brightness), but all their
+    // vertices accumulate in `pts` and go up in a single upload.
+    std::vector<float>& pts = overlayPtsScratch_;
+    pts.clear();
+    struct PointGroup {
+        int first, count;
+        float brightness, pointSize;
+    };
+    std::array<PointGroup, 6> groups;
+    size_t groupCount = 0;
+    int groupFirst = 0;
+    // Closes the group made of everything appended since the previous call.
+    auto endGroup = [&](float brightness, float pointSize) {
+        int end = static_cast<int>(pts.size() / 3);
+        if (end > groupFirst) groups[groupCount++] = {groupFirst, end - groupFirst, brightness, pointSize};
+        groupFirst = end;
+    };
 
     // Main bright group: bursts + chasers, as (x, y, t) with t picking the
     // palette color.
-    std::vector<float>& pts = overlayPtsScratch_;
-    pts.clear();
-    pts.reserve((burstPool_.size() + 64) * 3);
     for (const auto& bp : burstPool_) {
         pts.push_back(bp.x);
         pts.push_back(bp.y);
@@ -763,22 +765,18 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
             pts.push_back(static_cast<float>(i) / static_cast<float>(n));
         }
     }
-    drawPts(pts, 1.f, basePointSize);
+    endGroup(1.f, basePointSize);
 
     // Comet heads get their own draw at a smaller size: a single thin point
     // whose trail smears into a fine filament, instead of the fat doubled
     // head that used to dominate low internal resolutions.
     if (params.cometsEnabled && !comets_.empty()) {
-        // pts has already been uploaded and drawn; reuse its storage.
-        std::vector<float>& cometPts = pts;
-        cometPts.clear();
-        cometPts.reserve(comets_.size() * 3);
         for (const auto& c : comets_) {
-            cometPts.push_back(c.x);
-            cometPts.push_back(c.y);
-            cometPts.push_back(c.hue);
+            pts.push_back(c.x);
+            pts.push_back(c.y);
+            pts.push_back(c.hue);
         }
-        drawPts(cometPts, 0.85f, std::max(1.f, basePointSize * 0.6f));
+        endGroup(0.85f, std::max(1.f, basePointSize * 0.6f));
     }
 
     // Starfield in three depth bands: nearer stars bigger and brighter --
@@ -810,9 +808,12 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         // the display, so every point comes back ~3x fatter after the
         // bilinear upscale -- the old near-band multiplier (1.8x) read as
         // coarse blobs on a TV. Depth is conveyed mostly by brightness.
-        drawPts(farPts, 0.5f, std::max(1.f, basePointSize * 0.4f));
-        drawPts(midPts, 0.9f, std::max(1.f, basePointSize * 0.6f));
-        drawPts(nearPts, 1.4f, basePointSize);
+        pts.insert(pts.end(), farPts.begin(), farPts.end());
+        endGroup(0.5f, std::max(1.f, basePointSize * 0.4f));
+        pts.insert(pts.end(), midPts.begin(), midPts.end());
+        endGroup(0.9f, std::max(1.f, basePointSize * 0.6f));
+        pts.insert(pts.end(), nearPts.begin(), nearPts.end());
+        endGroup(1.4f, basePointSize);
     }
 
     // Grid stamp: a dim lattice drawn for ONE frame every interval; from then
@@ -823,18 +824,21 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
         int n = std::clamp(params.gridSize, 4, 36);
         float jx = (frand() - 0.5f) * 0.08f, jy = (frand() - 0.5f) * 0.08f;
         float hue = std::fmod(time * 0.03f, 1.f);
-        // Rare (once per interval, seconds apart) -- reuse the pts scratch.
-        std::vector<float>& grid = pts;
-        grid.clear();
-        grid.reserve(static_cast<size_t>(n) * n * 3);
         for (int gy = 0; gy < n; ++gy) {
             for (int gx = 0; gx < n; ++gx) {
-                grid.push_back(((gx + 0.5f) / n * 2.f - 1.f) * 0.94f + jx);
-                grid.push_back(((gy + 0.5f) / n * 2.f - 1.f) * 0.94f + jy);
-                grid.push_back(hue);
+                pts.push_back(((gx + 0.5f) / n * 2.f - 1.f) * 0.94f + jx);
+                pts.push_back(((gy + 0.5f) / n * 2.f - 1.f) * 0.94f + jy);
+                pts.push_back(hue);
             }
         }
-        drawPts(grid, 0.4f, std::max(2.f, basePointSize * 0.75f));
+        endGroup(0.4f, std::max(2.f, basePointSize * 0.75f));
+    }
+
+    if (groupCount > 0) uploadWaveVerts(pts);
+    for (size_t i = 0; i < groupCount; ++i) {
+        glUniform1f(waveUniforms_.brightness, groups[i].brightness);
+        glUniform1f(waveUniforms_.pointSize, groups[i].pointSize);
+        glDrawArrays(GL_POINTS, groups[i].first, groups[i].count);
     }
 #if GEISS4PI_GL_CORE
     glBindVertexArray(0);

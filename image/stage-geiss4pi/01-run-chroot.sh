@@ -41,7 +41,7 @@ install -m 0644 image/pipewire-appliance.conf /etc/pipewire/pipewire.conf.d/
 
 install -m 0644 image/security-limits-audio.conf /etc/security/limits.d/geiss4pi-audio.conf
 
-for svc in pipewire wireplumber; do
+for svc in pipewire pipewire-pulse wireplumber; do
     install -d "/etc/systemd/user/$svc.service.d"
     install -m 0644 image/systemd-user-rt-limits.conf "/etc/systemd/user/$svc.service.d/99-geiss4pi-rt.conf"
 done

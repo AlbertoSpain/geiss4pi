@@ -7,7 +7,7 @@ namespace geiss4pi {
 SdlGlContext::~SdlGlContext() { shutdown(); }
 
 bool SdlGlContext::init(int width, int height, const std::string& title) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
 #if defined(__linux__)
         // The most common cause on the appliance: kmsdrm needs to be DRM

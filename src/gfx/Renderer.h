@@ -60,6 +60,7 @@ private:
     unsigned linkProgram(const char* vertSrc, const char* fragSrc,
                          std::initializer_list<std::pair<int, const char*>> attribs);
     void createFbo(unsigned& fbo, unsigned& tex, int w, int h);
+    void beginFullscreenPass(unsigned fbo, int w, int h);
     void drawFullscreenQuad();
     EffectUniforms cacheEffectUniforms(unsigned program);
     void setEffectUniforms(const EffectUniforms& u, const RenderParams& params, float time);
@@ -102,7 +103,6 @@ private:
     std::vector<float> meshVerts_;
     unsigned waveVao_ = 0;
     unsigned waveVbo_ = 0;
-    size_t waveCapacity_ = 0;
 
     unsigned spectrumTex_ = 0;
 
@@ -149,13 +149,12 @@ private:
     unsigned meshWarpProgram_ = 0;
     unsigned presentProgram_ = 0;
     unsigned waveformProgram_ = 0;
-    unsigned solidProgram_ = 0;
 
     EffectUniforms effectUniforms_[static_cast<int>(EffectType::Count)];
     EffectUniforms meshWarpUniforms_;
     WaveUniforms waveUniforms_;
     int presentTexLoc_ = -1;
-    int solidColorLoc_ = -1;
+    int presentFlashLoc_ = -1;
 
     // Per-frame scratch buffers, reused across frames (clear() keeps the
     // capacity) so the render loop does no steady-state heap allocation.

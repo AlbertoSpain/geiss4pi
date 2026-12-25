@@ -14,6 +14,10 @@ void SdlCaptureSource::audioCallback(void* userdata, Uint8* stream, int len) {
 bool SdlCaptureSource::start(RingBuffer& out) {
     ring_ = &out;
 
+    // Initialized here rather than with video so the appliance (PipeWireSource)
+    // doesn't keep an idle SDL connection to the audio daemon.
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return false;
+
     SDL_AudioSpec want{};
     SDL_AudioSpec have{};
     want.freq = 44100;

@@ -32,14 +32,15 @@ grep -q '^dtoverlay=vc4-kms-v3d' "$CONFIG_TXT" || {
     # Repo"), so the radio is never missed. Remove this line to get Wi-Fi
     # back if a given Pi has no Ethernet available.
     echo "dtoverlay=disable-wifi"
-    # Real-hardware fix for TVs that only advertise 1080p over EDID when
-    # HDMI is connected at power-on (image/README.md#troubleshooting):
-    # force 720p unconditionally rather than depend on boot-time EDID.
-    echo "video=HDMI-A-1:1280x720@60D"
 } >> "$CONFIG_TXT"
 
 # Quiet boot: the engine takes the screen over via DRM/KMS within a few
 # seconds of multi-user.target (docs/image-build.md#boot-experience); kernel
 # log spam and the rainbow splash have nothing useful to show on an
 # appliance with no keyboard attached.
-sed -i 's/$/ quiet loglevel=0 logo.nologo/' "$CMDLINE_TXT"
+#
+# video=: force 720p unconditionally rather than depend on boot-time EDID; at
+# 1080p, scanout and the present pass take ~2.3x the SDRAM bandwidth from the
+# audio chain (image/README.md#troubleshooting). It is a kernel parameter:
+# config.txt silently ignores it, so it must go here.
+sed -i 's/$/ quiet loglevel=0 logo.nologo video=HDMI-A-1:1280x720@60D/' "$CMDLINE_TXT"
