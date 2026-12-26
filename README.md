@@ -1,6 +1,6 @@
 # geiss4pi
 
-Real-time, audio-driven eye candy for the Raspberry Pi 3B+ — inspired by the legendary
+Real-time, audio-driven eye candy for the Raspberry Pi 3B and 3B+ — inspired by the legendary
 [Geiss](https://www.geisswerks.com/geiss/index.html) Winamp plugin (now
 [open source](https://github.com/geissomatik/geiss)).
 
@@ -10,11 +10,18 @@ and steer the effects live with a keyboard — like a game, or like a VJ instrum
 
 ## See it in action
 
-https://github.com/user-attachments/assets/dce0239d-2c84-4076-9904-836c6a651d7c
+<p align="center">
+  <a href="media/demo.mp4"><img src="media/demo.webp" alt="geiss4pi winding up through a build-up and cutting to a new scene on the drop" width="800"></a>
+</p>
+
+<p align="center"><b><a href="media/demo.mp4">▶ Watch the full demo with sound</a></b> (42 s, 10 MB)</p>
+
+Rendered by the engine at the Pi's default settings (720p, medium quality, 30 fps), with
+the auto director choosing every scene by ear.
 
 
 <p align="center">
-  <img src="media/menu.jpg" alt="geiss4pi settings menu running on a TV" width="800">
+  <img src="media/menu.jpg" alt="geiss4pi settings menu over the live visualizer" width="800">
 </p>
 
 The on-screen menu makes the visualizer feel like a dedicated living-room appliance.
@@ -38,10 +45,10 @@ The on-screen menu makes the visualizer feel like a dedicated living-room applia
   into the visualizer, with a simple on-screen configuration menu (Recalbox/Kodi style)
   and a first-boot tutorial.
 
-## Install on a Raspberry Pi 3B+
+## Install on a Raspberry Pi 3B or 3B+
 
 This installs geiss4pi as a dedicated appliance on a stock **Raspberry Pi OS Lite
-(64-bit)** system. You need a Pi 3B+, a 16 GB or larger microSD card, HDMI display,
+(64-bit)** system. You need a Pi 3B or 3B+ (both tested), a 16 GB or larger microSD card, HDMI display,
 keyboard, network connection for installation, and a stable 5.1 V / 2.5 A power supply.
 
 ### 1. Write Raspberry Pi OS Lite
@@ -193,7 +200,7 @@ LLM) without touching the renderer. See [docs/architecture.md](docs/architecture
 | [docs/controls.md](docs/controls.md) | Keyboard mappings and live-control model |
 | [docs/ai-director.md](docs/ai-director.md) | The three director levels and the scene-directive protocol |
 | [docs/image-build.md](docs/image-build.md) | Building the appliance SD image (pi-gen) |
-| [docs/testing-on-pi.md](docs/testing-on-pi.md) | Step-by-step: flash, build, and test on real Pi 3B+ hardware |
+| [docs/testing-on-pi.md](docs/testing-on-pi.md) | Step-by-step: flash, build, and test on real Pi 3B / 3B+ hardware |
 | [docs/roadmap.md](docs/roadmap.md) | Development phases and status |
 
 ## Building (development, desktop)
@@ -227,13 +234,13 @@ directly via DRM/KMS (no X11/desktop); see [docs/image-build.md](docs/image-buil
 and [image/README.md](image/README.md) for the current manual-install path (a fully
 automated flashable image is future work, see [docs/roadmap.md](docs/roadmap.md)).
 
-## Recommended hardware setup (Pi 3B+)
+## Recommended hardware setup (Pi 3B / 3B+)
 
 - **In**: phone → Bluetooth A2DP → Pi
 - **Out**: HDMI (video + audio) → TV
 - **Control**: USB or Bluetooth HID keyboard
 
-The Pi 3B+ has a single Bluetooth radio; A2DP in + A2DP out simultaneously is possible
+The Pi 3 has a single Bluetooth radio; A2DP in + A2DP out simultaneously is possible
 but not recommended. See [docs/vision.md](docs/vision.md) for the supported setups.
 
 ## License

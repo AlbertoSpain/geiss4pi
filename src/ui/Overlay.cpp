@@ -315,7 +315,7 @@ void Overlay::renderMenu(TextRenderer& text, int screenW, int screenH) {
         }
     }
 
-    text.drawCentered("Up/Down move  \xC2\xB7  Left/Right change  \xC2\xB7  Enter select  \xC2\xB7  Esc close",
+    text.drawCentered("Up/Down move \xC2\xB7 Left/Right change \xC2\xB7 Enter select \xC2\xB7 Esc close",
                       centerX, cardY + cardH - pad * 0.7f - lhS, 0.48f, 0.50f, 0.58f, screenW, screenH,
                       FontSize::Small);
 }

@@ -1,15 +1,12 @@
-# Testing geiss4pi on a Raspberry Pi 3B+
+# Testing geiss4pi on a Raspberry Pi 3B / 3B+
 
-A practical, step-by-step checklist for the first real-hardware run. Nothing in this
-document has been validated on actual Pi hardware yet (everything so far was only
-built/run on macOS) — expect to hit a few rough edges, and see
-[Troubleshooting](#troubleshooting) for the most likely ones. Please report back
-whatever you find; the code is written to spec but real hardware always surfaces
-surprises.
+A practical, step-by-step checklist for running geiss4pi on real hardware. It works on
+both the Raspberry Pi 3B and the 3B+; see [Troubleshooting](#troubleshooting) for the
+problems found along the way, and please report any new ones.
 
 ## 0. What you need
 
-- Raspberry Pi 3B+, a microSD card (8 GB+), a display with HDMI, a USB or Bluetooth
+- Raspberry Pi 3B or 3B+, a microSD card (8 GB+), a display with HDMI, a USB or Bluetooth
   keyboard, and a phone (or another device) to stream audio to it over Bluetooth.
 - A computer to flash the SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 

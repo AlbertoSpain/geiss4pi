@@ -2,7 +2,7 @@
 
 ## What we are building
 
-A dedicated **music visualization appliance** for the Raspberry Pi 3B+: flash an SD card,
+A dedicated **music visualization appliance** for the Raspberry Pi 3B and 3B+: flash an SD card,
 plug the Pi into a TV, pair your phone, press play — and the room fills with real-time,
 audio-driven visuals in the spirit of the classic Geiss Winamp plugin. A keyboard turns
 it into an instrument: presets, zoom, rotation, color and flash respond instantly, making

@@ -1,9 +1,9 @@
 # Roadmap
 
 Development is phased so that every phase yields something runnable. Desktop (SDL
-backend, macOS) is the daily driver; the Pi 3B+ has not yet been tested on real hardware
--- everything below marked "Pi: untested" compiles against the spec but needs on-device
-validation (see docs/image-build.md for the manual install path).
+backend, macOS) is the daily driver, and the appliance runs on real Raspberry Pi 3B and
+3B+ hardware. Phases still marked "Pi: untested" have parts that nobody has checked
+item by item on the device.
 
 ## Phase 0 — Documentation ✅
 
@@ -20,7 +20,7 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 - [x] Waveform seed pass (line / circle / dots / none) + present pass
 - [ ] Automatic internal-resolution fallback on missed frame budget (currently only
       `density` is director/perf-controllable; resolution fallback not implemented)
-- [ ] Validated on real Pi 3B+ hardware
+- [x] Runs on real Pi 3B and 3B+ hardware
 
 ## Phase 2 — Audio & analysis ✅ (desktop), Pi: untested
 

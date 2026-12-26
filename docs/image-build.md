@@ -7,7 +7,7 @@ done. This document describes the target design; implementation lands in Phase 6
 ## Base and tooling
 
 - **Base**: Raspberry Pi OS Lite (64-bit/arm64) — the officially recommended build for
-  the Pi 3B+ (its Cortex-A53 cores are 64-bit capable; 32-bit is only for much older
+  the Pi 3B and 3B+ (their Cortex-A53 cores are 64-bit capable; 32-bit is only for much older
   models). Full vc4 KMS driver, BlueZ, and PipeWire support, minimal footprint.
 - **Builder**: [pi-gen](https://github.com/RPi-Distro/pi-gen), `bookworm-arm64` branch,
   with a custom stage (`image/stage-geiss4pi/`) layered after `stage2` in place of the

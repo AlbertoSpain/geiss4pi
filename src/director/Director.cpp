@@ -124,6 +124,9 @@ void Director::update(float dt, const MusicalState& music) {
         scene_.accent(1.f);
         if (free && sceneAge_ > kMinDropGap) {
             changeScene(0.85f, 0.12f, 0.12f, "drop", music);
+            // Often heard just ahead of its own downbeat: that one opens the
+            // first bar, it doesn't complete one.
+            if (music.beatInBar != 0) sceneBars_ = -1;
             return;
         }
     }
