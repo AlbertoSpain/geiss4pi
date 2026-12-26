@@ -87,7 +87,9 @@ unaffected either way.
 
 ## Development install (before the image exists)
 
-On a stock Raspberry Pi OS Lite (64-bit), building natively on the Pi itself:
+On a stock Raspberry Pi OS Lite (64-bit), building natively on the Pi itself (for a
+permanent install follow the [README](../README.md) instead, which also upgrades
+PipeWire):
 
 ```sh
 sudo apt install --no-install-recommends \
@@ -97,7 +99,7 @@ sudo apt install --no-install-recommends \
   libpipewire-0.3-dev libinput-dev pipewire pipewire-pulse wireplumber bluez \
   libspa-0.2-bluetooth pulseaudio-utils fonts-dejavu-core
 git clone <repo> && cd geiss4pi
-cmake -B build -DGEISS4PI_PLATFORM=SDL && cmake --build build -j4
+cmake -B build -DGEISS4PI_PLATFORM=SDL && cmake --build build -j2
 ./build/geiss4pi
 ```
 

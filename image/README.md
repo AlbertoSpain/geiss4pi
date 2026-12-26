@@ -34,7 +34,7 @@ on-screen menu's *Update From Repo*, then unplug.
 | `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/pipewire-pulse/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,pipewire-pulse,wireplumber}.service.d/`). pipewire-pulse matters because it hosts the HDMI+jack combined sink |
 | `security-limits-audio.conf` | PAM hard caps (`@audio` rtprio/memlock) that make the drop-in above applicable -- an unprivileged user manager cannot exceed its own hard limits (install to `/etc/security/limits.d/`) |
 | `systemd-user-audio-appliance-only.conf` | `ConditionUser=geiss4pi` drop-in for the PipeWire/WirePlumber user units *and their sockets*: an interactive SSH/console login must not socket-activate a second audio stack that fights the appliance session over ALSA devices and the BlueZ media registration (heard on hardware as A2DP cutting out the moment `pw-top`/`pactl` ran over SSH) |
-| `upgrade-pipewire.sh` | Optional, reversible (`--revert`) upgrade to PipeWire 1.6 from Debian backports (trixie only) -- needed for the fixed Bluetooth buffer, see [small tugs](#troubleshooting-small-tugs-in-the-music) |
+| `upgrade-pipewire.sh` | Run once per install: reversible (`--revert`) upgrade to PipeWire 1.6 from Debian backports (trixie only), needed for the fixed Bluetooth buffer, see [small tugs](#troubleshooting-small-tugs-in-the-music) |
 | `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
 
 ## Install / update from a checkout
@@ -44,8 +44,12 @@ On a stock Raspberry Pi OS Lite (64-bit) with the engine already built (see
 covers both first install and every subsequent update:
 
 ```sh
-cd ~/geiss4pi && git pull && cmake --build build -j4 && sudo ./image/install.sh
+cd ~/geiss4pi && git pull && cmake --build build -j2 && sudo ./image/install.sh
 ```
+
+On a first install, also run `sudo ./image/upgrade-pipewire.sh` once before
+rebooting: `install.sh` configures a fixed Bluetooth buffer that the stock PipeWire
+1.4 ignores (see [small tugs](#troubleshooting-small-tugs-in-the-music)).
 
 `install.sh` is idempotent: it creates the user if missing, syncs the binary,
 presets, helper scripts, systemd units, PipeWire/WirePlumber drop-ins and the
@@ -174,8 +178,8 @@ flat while the visualizer runs.
 Symptom: every so often the music wobbles or skips slightly without going silent,
 and changing Quality/FPS makes no difference. That is not render load but
 PipeWire's Bluetooth receive buffer, which in the 1.4.2 shipped by Raspberry Pi OS
-trixie resizes itself by speeding playback up and then runs out of margin. Fix, once
-`install.sh` has installed the current drop-ins:
+trixie resizes itself by speeding playback up and then runs out of margin. Confirmed
+fixed on a real Pi 3B+ (2026-12). Once `install.sh` has installed the current drop-ins:
 
 ```sh
 sudo ./image/upgrade-pipewire.sh && sudo reboot   # undo: --revert
@@ -222,6 +226,11 @@ builds the engine, and installs everything `install.sh` would on a live
 system — except it only ever calls `systemctl enable`, never
 `start`/`stop`/`restart` or `loginctl`, since the pi-gen build chroot has no
 running systemd/D-Bus to talk to.
+
+The image is built on bookworm, whose PipeWire (1.2) has no fixed-buffer setting, and
+`upgrade-pipewire.sh` needs trixie: expect the
+[small tugs](#troubleshooting-small-tugs-in-the-music) on it until the stage moves to
+trixie. For now the manual install on Raspberry Pi OS trixie sounds better.
 
 `ENABLE_SSH=1` in the example config is for debugging this internal image
 during development; reconsider before treating this as anything beyond a

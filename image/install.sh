@@ -1,7 +1,7 @@
 #!/bin/sh
 # Idempotent install/update of the geiss4pi appliance from a git checkout.
 # Run from anywhere, after building:
-#   cd ~/geiss4pi && git pull && cmake --build build -j4 && sudo ./image/install.sh
+#   cd ~/geiss4pi && git pull && cmake --build build -j2 && sudo ./image/install.sh
 #
 # Safe to re-run after every pull: copies binary + presets + helper scripts to
 # /opt/geiss4pi, installs the systemd units, the PipeWire/WirePlumber drop-ins
@@ -13,7 +13,7 @@ set -eu
 
 REPO="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 BIN="$REPO/build/geiss4pi"
-[ -x "$BIN" ] || { echo "error: $BIN not found -- build first: cmake --build build -j4" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "error: $BIN not found -- build first: cmake --build build -j2" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "error: run as root: sudo ./image/install.sh" >&2; exit 1; }
 
 id geiss4pi >/dev/null 2>&1 || useradd -r -m -G render,input,audio,video geiss4pi

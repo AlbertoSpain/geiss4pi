@@ -88,7 +88,7 @@ sudo apt install --no-install-recommends -y \
 git clone https://github.com/AlbertoSpain/geiss4pi.git
 cd geiss4pi
 cmake -B build -DGEISS4PI_PLATFORM=SDL
-cmake --build build -j"$(nproc)"
+cmake --build build -j2   # more jobs can exhaust the Pi 3's 1 GB of RAM
 ```
 
 Raspberry Pi OS normally enables the full KMS driver already. Check
@@ -107,12 +107,20 @@ From the cloned repository:
 ```sh
 cd ~/geiss4pi
 sudo ./image/install.sh
+sudo ./image/upgrade-pipewire.sh
 sudo reboot
 ```
 
 The installer creates the dedicated `geiss4pi` service user, installs the binary and
 presets under `/opt/geiss4pi`, configures Bluetooth A2DP and the PipeWire audio stack,
 enables realtime audio priority, and starts geiss4pi automatically at boot.
+
+`upgrade-pipewire.sh` replaces the PipeWire 1.4 that Raspberry Pi OS "trixie" ships with
+version 1.6 from the official Debian backports. Without it everything works, but
+Bluetooth music wobbles or skips slightly every so often
+([why](image/README.md#troubleshooting-small-tugs-in-the-music)). It only needs to run
+once, can be undone with `--revert`, and on any other OS release it stops without
+changing anything.
 
 After reboot, use a keyboard connected to the Pi to complete the on-screen setup wizard
 and pair the phone that will stream music. Confirm the installation over SSH with:
@@ -125,6 +133,8 @@ git -C ~/geiss4pi remote get-url origin
 The expected results are `active` and
 `https://github.com/AlbertoSpain/geiss4pi.git`. Once installed, the settings menu's
 **Update From Repo** action pulls, rebuilds, and reinstalls the latest public version.
+It leaves the system's PipeWire packages alone, so on a Pi installed before
+`upgrade-pipewire.sh` existed, run that script once over SSH.
 See [image/README.md](image/README.md) for maintenance and audio troubleshooting, and
 [docs/testing-on-pi.md](docs/testing-on-pi.md) for detailed hardware validation.
 

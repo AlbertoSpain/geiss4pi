@@ -1,6 +1,7 @@
 #!/bin/sh
 # One-off, reversible upgrade of the audio stack to PipeWire 1.6 from Debian
-# backports. Not part of install.sh: it replaces system packages.
+# backports. Run once per install; separate from install.sh (and from the menu's
+# update) because it replaces system packages.
 #
 #   sudo ./image/upgrade-pipewire.sh            # upgrade, then reboot
 #   sudo ./image/upgrade-pipewire.sh --revert   # back to the stock version
