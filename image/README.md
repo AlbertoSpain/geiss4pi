@@ -34,6 +34,7 @@ on-screen menu's *Update From Repo*, then unplug.
 | `systemd-user-rt-limits.conf` | LimitRTPRIO/LimitMEMLOCK drop-in for the pipewire/pipewire-pulse/wireplumber *user* services, so their data threads can go SCHED_FIFO (install to `/etc/systemd/user/{pipewire,pipewire-pulse,wireplumber}.service.d/`). pipewire-pulse matters because it hosts the HDMI+jack combined sink |
 | `security-limits-audio.conf` | PAM hard caps (`@audio` rtprio/memlock) that make the drop-in above applicable -- an unprivileged user manager cannot exceed its own hard limits (install to `/etc/security/limits.d/`) |
 | `systemd-user-audio-appliance-only.conf` | `ConditionUser=geiss4pi` drop-in for the PipeWire/WirePlumber user units *and their sockets*: an interactive SSH/console login must not socket-activate a second audio stack that fights the appliance session over ALSA devices and the BlueZ media registration (heard on hardware as A2DP cutting out the moment `pw-top`/`pactl` ran over SSH) |
+| `upgrade-pipewire.sh` | Optional, reversible (`--revert`) upgrade to PipeWire 1.6 from Debian backports (trixie only) -- needed for the fixed Bluetooth buffer, see [small tugs](#troubleshooting-small-tugs-in-the-music) |
 | `install.sh` | Idempotent install/update script -- automates every provisioning step below from a built checkout |
 
 ## Install / update from a checkout
@@ -167,6 +168,32 @@ FIFO shares the HDMI peripheral with the video scanout the renderer drives at
 `pipewire-appliance.conf` fix (see the provisioning block above); reboot after
 installing them. Verify with `pw-top`: the HDMI sink's ERR counter must stay
 flat while the visualizer runs.
+
+## Troubleshooting: small tugs in the music
+
+Symptom: every so often the music wobbles or skips slightly without going silent,
+and changing Quality/FPS makes no difference. That is not render load but
+PipeWire's Bluetooth receive buffer, which in the 1.4.2 shipped by Raspberry Pi OS
+trixie resizes itself by speeding playback up and then runs out of margin. Fix, once
+`install.sh` has installed the current drop-ins:
+
+```sh
+sudo ./image/upgrade-pipewire.sh && sudo reboot   # undo: --revert
+```
+
+To check that the fixed buffer is in use, with music playing (`target` should read
+11025; `underrun` lines are actual gaps, `corr` is the speed correction):
+
+```sh
+G="sudo -u geiss4pi XDG_RUNTIME_DIR=/run/user/$(id -u geiss4pi)"
+$G wpctl set-log-level '2,spa.bluez5.source.media:4'
+sudo journalctl -f _UID=$(id -u geiss4pi) | grep -E 'target:|underrun|lost'
+$G wpctl set-log-level 2                          # when done
+```
+
+If tugs continue with a steady buffer and no `underrun`, look for `lost packets`:
+those are dropped by the phone or the radio link (distance, Wi-Fi sharing the
+antenna, power supply).
 
 ## Pi-gen stage
 
