@@ -7,15 +7,33 @@ disabled entirely (pure manual mode) without any visual degradation.
 
 ## Inputs: `MusicalState`
 
-Produced by the analysis module every frame (fast features) and every few seconds
-(aggregates):
+Published by the analysis module every ~12 ms:
 
 ```
-fast (per frame):    bass, mid, treble, energy (0..1 smoothed), beat (bool), bpm
-aggregates (~5 s):   avg/var of energy per band, beat regularity, dynamics,
-                     section-change score (spectral novelty)
-L2 additions:        genre label + confidence, mood label + confidence
+levels:     bass, mid, treble, energy (0..1), drive (slow loudness vs. this song)
+rhythm:     bpm, beat grid position (beatInBar 0..3), beatStrength, locked
+structure:  breakdown (bool), tension (0..1, build-up)
+events:     beatCount, barCount, dropCount, sectionCount
 ```
+
+Events are counters, not flags: a state lives ~12 ms and a frame on the Pi 33 ms, so
+flags used to be missed (about one beat in three). `EventLatch` turns the counters into
+per-frame `beat` / `bar` / `drop` / `section` booleans on the reading side.
+
+### How it hears music (`src/analysis/MusicTracker.cpp`)
+
+- **Tempo**: autocorrelation of the onset envelope (log-spectral flux) over ~12 s,
+  requiring support at 1, 2 and 4 beats. When it's steady the tracker is `locked` and
+  beats come from a predicted grid, so they keep ticking through fills and breaks;
+  otherwise (rubato, ambient) clear single onsets count as beats.
+- **Phase and downbeat**: the kick decides which pulse is the beat, the attack before it
+  decides exactly when; the bar starts where bass hits and chord changes pile up (4/4
+  assumed). A drop re-anchors the bar.
+- **Breakdown / drop**: bass well below what this song has been doing for over a second is
+  a breakdown; a real bass hit after at least 3 s of it is the drop. Rising highs in
+  between are `tension`.
+- **Section change**: the last half second no longer sounds like the six before it,
+  relative to how much the music normally moves.
 
 ## Output: scene directives
 
@@ -41,17 +59,27 @@ keyboard input overrides directives per-parameter with a grace period (see
 
 Latency: milliseconds. No network, no models. Implemented in `src/director/Director.cpp`.
 
-- **Beat sync**: preset transitions land on detected beats, never mid-phrase.
-- **Section changes**: a spectral-novelty detector (mean absolute difference between the
-  current 32-bin spectrum and a slow-moving baseline, vs. an adaptive threshold --
-  the same shape as beat detection) triggers a preset switch on the next beat, optionally
-  biased toward a preset matching the current L2 mood label.
-- **Energy mapping**: `density` (docs/presets.md#density) is continuously set to
-  `0.25 + energy * 0.6`, composing with any manual `[`/`]` offset.
-- **Anti-monotony**: if nothing changed for 60 s, schedule a soft transition on the next beat.
+| The music does | The director does |
+| --- | --- |
+| Drop | hard cut (0.12 s) on the spot to a wild scene, with a flash, burst and picture punch |
+| Bass drops out | melts over a bar into a calm scene, so the drop has something to contrast with |
+| Build-up | speeds the motion up with `tension` |
+| New section | changes on the beat or the next downbeat |
+| Every 4 bars | small twist inside the scene: turns the other way, moves along the palette |
+| 8 bars of the same (16 if quiet) | moves on, on the downbeat |
 
-L1 rules are a small table over `MusicalState` thresholds — deterministic and testable
-with fixture WAVs (not yet automated -- see docs/roadmap.md).
+- **Scene choice**: presets carry an `intensity` (docs/presets.md); the pick is random but
+  weighted towards the ones that suit the moment, and never one of the last three.
+- **Scene Change** menu setting: *Music* follows the table; *Max 10-60 s* replaces only
+  the last row with a time limit (still landing on a downbeat).
+- **Density** (docs/presets.md#density) follows `drive` slowly, composing with any manual
+  `[`/`]` offset.
+- **Manual choice wins**: a preset picked by hand is left alone for 15 s.
+
+Every decision is logged (`journalctl -u geiss4pi | grep director`), and the `Tab` HUD
+shows the beat, drive and structure it is hearing. `geiss4pi --selftest music` runs the
+analyzer and director over a synthetic song with a known structure and checks they follow
+it; `--audio synth` plays that song.
 
 ## Level 2 — Local classifier (heuristic today, TFLite later)
 
@@ -59,12 +87,10 @@ with fixture WAVs (not yet automated -- see docs/roadmap.md).
 {mood, confidence}`. **What ships today is `HeuristicMoodClassifier`** -- a small rule
 table over a slow feature aggregate (energy, bpm, bass/treble balance), *not* a trained
 model. It runs every 5 s on the main thread (cheap enough not to need a worker thread
-yet) and biases which preset L1 picks on a section change:
+yet) and biases which preset L1 picks:
 
-- mood *energetic* (high energy + bpm) → prefer `Vortex`/`Photon Storm`/`Strobe`;
-- mood *calm* (low energy) → prefer `Liquid`/`Plasma Dream`;
-- mood *dark* (bass-heavy) → prefer `Tunnel`/`Warp Core`;
-- mood *bright* (treble-heavy) → prefer `Nebula`/`Analyzer`.
+mood *energetic* (high energy + bpm) raises the intensity L1 asks for, mood *calm* (low
+energy) lowers it; *dark* and *bright* are reported but don't bias anything yet.
 
 Swapping in a genuine TensorFlow Lite/ONNX Runtime classifier later only requires a new
 `MoodClassifier` implementation -- no call-site changes. Model choice/training remains

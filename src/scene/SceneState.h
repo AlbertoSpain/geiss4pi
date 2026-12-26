@@ -59,6 +59,8 @@ struct RenderParams {
     float treble = 0.f;
     float energy = 0.f;
     float beatImpulse = 0.f;
+    float punch = 0.f;   // whole-picture zoom at present time, 0.02 = 2%
+    float ambient = 0.f; // brightness of the drifting background glow
     float bpm = 0.f; // drives chaser orbit speed
 
     // Per-vertex warp equations (preset schema v4c): evaluated by the
@@ -97,12 +99,22 @@ public:
     // Director-facing (L1/L2/L3): schedule a preset switch with a given transition time.
     void directorSelectPreset(int index, float transitionS);
     void directorSetDensity(float density);
+    // How the song feels right now (both 0..1): sets the overall motion speed.
+    void setMood(float drive, float tension) {
+        drive_ = drive;
+        tension_ = tension;
+    }
+    // One-off hit for a drop or a new section: flash, picture punch, burst.
+    void accent(float strength);
+    // Small twist inside a scene at a phrase boundary: turn the other way, move
+    // along the palette.
+    void evolve();
 
     // Global animation pace (Config::motionSpeed): scales per-frame warp
     // motion here; the render loop scales the shader animation clock by the
     // same factor so every motion source slows coherently.
     void setPace(float pace) { pace_ = std::clamp(pace, 0.1f, 2.f); }
-    float pace() const { return pace_; }
+    float pace() const { return pace_ * moodPace_; }
 
     void update(float dt, const MusicalState& music);
 
@@ -111,6 +123,7 @@ public:
     const std::string& activePresetName() const { return presets_[activeIndex_].name; }
     size_t presetCount() const { return presets_.size(); }
     std::vector<std::string> presetNames() const;
+    float presetIntensity(int index) const { return presets_[static_cast<size_t>(index)].intensity; }
     int findPresetByName(const std::string& name) const;
 
 private:
@@ -135,6 +148,13 @@ private:
     float flashThisFrame_ = 0.f;
     float paletteCyclePhase_ = 0.f;
     float pace_ = 1.f;
+
+    float drive_ = 0.7f, tension_ = 0.f;
+    float moodPace_ = 1.f;
+    float accent_ = 0.f; // decaying hit
+    bool accentFired_ = false;
+    float spin_ = 1.f, spinTarget_ = 1.f; // rotation direction, eased
+    float paletteShift_ = 0.f;            // palette distance still to travel
 
     RenderParams params_{};
 };

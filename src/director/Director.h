@@ -5,13 +5,15 @@
 #include "geiss4pi/Types.h"
 #include "scene/SceneState.h"
 
+#include <array>
+
 namespace geiss4pi {
 
-// Level 1 "artistic director" (see docs/ai-director.md): a small, deterministic
-// rule engine over MusicalState. Never draws pixels -- only issues preset
-// switches/offsets through SceneState, the same surface manual input uses.
-// L2 (local classifier) and L3 (remote LLM) plug in at the same seam: they
-// only ever bias/override which preset L1 lands on, never render anything.
+// Level 1 "artistic director" (see docs/ai-director.md): a small rule engine
+// that turns musical events into scene changes. Never draws pixels -- only
+// goes through SceneState, the same surface manual input uses. L2 (local
+// classifier) and L3 (remote LLM) plug in at the same seam: they only ever
+// bias/override which preset L1 lands on.
 class Director {
 public:
     explicit Director(SceneState& scene);
@@ -19,7 +21,9 @@ public:
     void setEnabled(bool enabled) { enabled_ = enabled; }
     bool enabled() const { return enabled_; }
 
-    void setIdleTimeoutSeconds(float seconds) { idleTimeoutSeconds_ = seconds; }
+    // Longest a scene may last when the music gives no reason to change;
+    // 0 = decide by the music alone (8-16 bars). Always lands on a downbeat.
+    void setMaxSceneSeconds(float seconds) { maxSceneSeconds_ = seconds; }
 
     // Non-owning; caller keeps these alive for the Director's lifetime.
     void setMoodClassifier(MoodClassifier* classifier) { moodClassifier_ = classifier; }
@@ -30,28 +34,25 @@ public:
     const std::string& lastMood() const { return lastMood_.mood; }
 
 private:
-    void applySectionChange(const MusicalState& music);
+    void changeScene(float intensity, float spread, float transitionS, const char* reason,
+                     const MusicalState& music);
+    int pickPreset(float intensity, float spread) const;
 
     SceneState& scene_;
     bool enabled_ = true;
+    float maxSceneSeconds_ = 0.f;
 
     int lastPresetIndex_ = -1;
-    float idleTimer_ = 0.f;
-    // Anti-monotony window before the director forces a preset change, when
-    // no section change fires first. User-tunable from the menu ("Preset
-    // Interval", persisted as preset_interval_s in Config).
-    float idleTimeoutSeconds_ = 20.f;
+    float sceneAge_ = 0.f;
+    int sceneBars_ = 0;
+    float manualHold_ = 0.f; // leave a scene the user picked alone for a while
+    float density_ = 0.5f;
+    std::array<int, 3> recent_{-1, -1, -1}; // don't come straight back
 
-    // Section-change detection (novelty spike vs. adaptive threshold), same
-    // shape as beat detection in Analyzer -- see docs/ai-director.md#level-1.
-    float noveltyAvg_ = 0.f;
-    float noveltyVar_ = 0.f;
-    float sectionRefractory_ = 5.f; // startup grace period: let novelty stats settle first
-    // A detected spike is latched here (seconds of patience left) and lands
-    // on the NEXT beat. Requiring spike and beat on the same frame (the old
-    // logic) missed most sections on real hardware: the adaptive threshold
-    // rises fast enough to swallow the spike before a beat frame arrives.
-    float pendingSectionChange_ = 0.f;
+    // A change that is due but waits for its musical moment.
+    enum class Pending { None, Section, Calm } pending_ = Pending::None;
+    float pendingAge_ = 0.f;
+    bool wasBreakdown_ = false;
 
     // Level 2: smoothed feature aggregate + periodic mood classification.
     MoodClassifier* moodClassifier_ = nullptr;

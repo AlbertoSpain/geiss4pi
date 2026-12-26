@@ -3,6 +3,8 @@
   "name": "Photon Storm",
   "effect": "particles",
   "density": 0.65,
+  "intensity": 0.9,
+  "ambient": 0.24,
   "mirror": "off",
   "warp": {"zoom": 0.991, "rotate": 0.0, "swirl": 0.0, "wobble": 0.3, "wobble_speed": 0.0},
   "feedback": 0.9,

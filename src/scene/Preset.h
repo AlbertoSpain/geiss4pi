@@ -20,6 +20,13 @@ struct Preset {
     // director and the auto perf-fallback (docs/presets.md#density).
     float density = 0.5f;
 
+    // How energetic the scene feels, 0 (calm) .. 1 (wild): the director matches
+    // it to the music.
+    float intensity = 0.5f;
+
+    // Brightness of the drifting palette-colored glow behind everything, 0..1.
+    float ambient = 0.2f;
+
     // Symmetry post-transform, composes with any effect (docs/presets.md#mirror).
     MirrorMode mirror = MirrorMode::Off;
 

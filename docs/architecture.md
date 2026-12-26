@@ -70,8 +70,8 @@ Runs where samples arrive (audio thread) or per-frame on the main thread; cheap 
 - Hann-windowed 2048-point radix-2 FFT (own implementation; ~0.1 ms on Cortex-A53).
 - Features per frame: `bass` (20–250 Hz), `mid` (250–2000 Hz), `treble` (2–8 kHz),
   broadband `energy`, all smoothed and normalized against running averages.
-- Beat detection: bass-energy transient vs. adaptive threshold with refractory period.
-- BPM: inter-beat-interval median over a sliding window.
+- Beat grid, bars and song structure (breakdowns, build-ups, drops, sections):
+  `MusicTracker`, see [ai-director.md](ai-director.md#how-it-hears-music-srcanalysismusictrackercpp).
 - Published as `MusicalState` — a small POD struct, written atomically (seq-lock),
   read by director + renderer each frame. Waveform samples for drawing are read
   separately from the ring buffer.
@@ -194,7 +194,7 @@ presets/         built-in JSON presets (9, covering all 5 effect types)
 cmake/           toolchain-arm64.cmake (cross-compilation, not yet validated)
 src/
   audio/         AudioSource impls (Synthetic, SdlCapture, PipeWire), RingBuffer, AudioOutput
-  analysis/      FFT, features, beat/BPM/novelty, MusicalState, Analyzer
+  analysis/      FFT, features, MusicTracker (beat grid, structure), Analyzer
   scene/         Preset (schema v2), SceneState, interpolation
   director/      Director (L1), MoodClassifier (L2 seam), LlmDirector (L3)
   gfx/           GlContext/SdlGlContext, Shaders.h (dual dialect), Renderer (multi-effect)

@@ -3,6 +3,8 @@
   "name": "Warp Core",
   "effect": "tunnel",
   "density": 0.6,
+  "intensity": 0.7,
+  "ambient": 0.12,
   "mirror": "off",
   "warp": {"zoom": 0.993, "rotate": 0.01, "swirl": 0.0, "wobble": 0.25, "wobble_speed": 0.0},
   "feedback": 0.9,

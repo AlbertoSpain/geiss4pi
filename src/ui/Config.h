@@ -12,11 +12,11 @@ struct Config {
     int volumePercent = 100;          // software master volume on the default sink (Linux only)
     bool directorEnabled = true;
 
-    // Anti-monotony window (seconds): how long the director lets a preset
-    // sit before forcing a change, when no musical section change fires
-    // first (menu: "Preset Interval"). 20 by default -- 40 read as too
-    // static on the couch.
-    int presetIntervalSeconds = 20;
+    // Longest a scene may last when nothing happens in the music (menu: "Scene
+    // Change"), in seconds; 0 = let the music decide. The key replaces
+    // `preset_interval_s`, deliberately not migrated: that one was the plain
+    // timer that used to drive most changes.
+    int maxSceneSeconds = 0;
 
     // Global animation pace multiplier (docs/presets.md#motion-speed): scales
     // every motion source (warp zoom/rotate, shader animation time, overlays,

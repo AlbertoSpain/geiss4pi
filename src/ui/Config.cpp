@@ -41,7 +41,7 @@ Config Config::load(const std::string& path) {
         if (j.contains("audio_output")) cfg.audioOutput = j.at("audio_output").get<std::string>();
         if (j.contains("volume_percent")) cfg.volumePercent = j.at("volume_percent").get<int>();
         if (j.contains("director_enabled")) cfg.directorEnabled = j.at("director_enabled").get<bool>();
-        if (j.contains("preset_interval_s")) cfg.presetIntervalSeconds = j.at("preset_interval_s").get<int>();
+        if (j.contains("max_scene_s")) cfg.maxSceneSeconds = j.at("max_scene_s").get<int>();
         if (j.contains("motion_speed")) cfg.motionSpeed = j.at("motion_speed").get<float>();
         if (j.contains("quality")) cfg.quality = j.at("quality").get<std::string>();
         if (j.contains("max_fps")) cfg.maxFps = j.at("max_fps").get<int>();
@@ -60,7 +60,7 @@ bool Config::save(const std::string& path) const {
     j["audio_output"] = audioOutput;
     j["volume_percent"] = volumePercent;
     j["director_enabled"] = directorEnabled;
-    j["preset_interval_s"] = presetIntervalSeconds;
+    j["max_scene_s"] = maxSceneSeconds;
     j["motion_speed"] = motionSpeed;
     j["quality"] = quality;
     j["max_fps"] = maxFps;

@@ -3,12 +3,28 @@
 #include "audio/AudioSource.h"
 
 #include <atomic>
+#include <cstdint>
 #include <thread>
 
 namespace geiss4pi {
 
-// Generates a synthetic 4/4 beat (kick + tone + noise) at a fixed BPM. Useful for
-// development and demos without a real audio source.
+// A tiny 4/4 dance track, sample by sample: 8 bars of groove, a 4-bar breakdown
+// (no bass, rising noise) and the drop back into the groove, forever. Gives the
+// director something to direct without a real audio source.
+class SyntheticSong {
+public:
+    static constexpr int kGrooveBars = 8, kBreakBars = 4;
+
+    explicit SyntheticSong(float bpm) : beatPeriod_(60.0 / bpm) {}
+    float next();
+
+private:
+    double beatPeriod_;
+    double t_ = 0.0;
+    uint32_t noise_ = 1234;
+};
+
+// Plays SyntheticSong in real time. Useful for development and demos.
 class SyntheticSource : public AudioSource {
 public:
     explicit SyntheticSource(float bpm = 120.f);

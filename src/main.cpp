@@ -258,6 +258,70 @@ int runExprSelfTest() {
     return 1;
 }
 
+// Runs the real analyzer and director over a song whose structure is known and
+// checks that they follow it: tempo, beats on the beat, one drop per breakdown,
+// and a scene change right on it. Pure CPU, faster than real time.
+int runMusicSelfTest() {
+    constexpr float kBpm = 120.f;
+    constexpr double kBar = 4.0 * 60.0 / kBpm;
+    constexpr double kCycle = (SyntheticSong::kGrooveBars + SyntheticSong::kBreakBars) * kBar;
+    constexpr int kCycles = 3;
+
+    RingBuffer unused(2);
+    Analyzer analyzer(unused);
+    SyntheticSong song(kBpm);
+    std::vector<Preset> presets(5);
+    for (size_t i = 0; i < presets.size(); ++i) presets[i].intensity = 0.25f * static_cast<float>(i);
+    SceneState scene(presets);
+    Director director(scene);
+    EventLatch latch;
+
+    int failures = 0, beats = 0, beatsOff = 0, drops = 0;
+    auto fail = [&failures](const char* what, double t) {
+        std::printf("selftest music: FAIL %s at %.2fs\n", what, t);
+        ++failures;
+    };
+    double nextFrame = 0.0, t = 0.0;
+    std::array<float, Analyzer::kHop> hop;
+    while (t < kCycles * kCycle + 1.0) {
+        for (float& sample : hop) sample = song.next();
+        analyzer.processHop(hop.data());
+        t += static_cast<double>(hop.size()) / 44100.0;
+        if (t < nextFrame) continue;
+        nextFrame += 1.0 / 30.0; // the Pi's frame rate: events must survive it
+
+        MusicalState m = analyzer.state();
+        latch.apply(m);
+        int before = scene.activePresetIndex();
+        director.update(1.f / 30.f, m);
+        bool changed = scene.activePresetIndex() != before;
+        scene.update(1.f / 30.f, m);
+
+        double inCycle = std::fmod(t, kCycle);
+        if (m.beat && t > 8.0) {
+            ++beats;
+            double phase = std::fmod(t, 60.0 / kBpm);
+            if (phase > 0.12 && phase < 60.0 / kBpm - 0.05) ++beatsOff;
+        }
+        if (m.drop) {
+            ++drops;
+            if (inCycle > 0.35) fail("drop detected away from the real one", t);
+            if (!changed) fail("scene did not change on the drop", t);
+            if (scene.presetIntensity(scene.activePresetIndex()) < 0.6f) fail("calm scene picked for a drop", t);
+        }
+        if (t > 10.0 && std::fabs(m.bpm - kBpm) > 1.5f) {
+            fail("wrong tempo", t);
+            break;
+        }
+    }
+    int expectedBeats = static_cast<int>((kCycles * kCycle + 1.0 - 8.0) * kBpm / 60.0);
+    if (std::abs(beats - expectedBeats) > 3) fail("beats missing or doubled", t);
+    if (beatsOff > beats / 20) fail("beats off the grid", t);
+    if (drops != kCycles) fail("wrong number of drops", t);
+    if (failures == 0) std::printf("selftest music: PASS (%d beats, %d drops)\n", beats, drops);
+    return failures == 0 ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -319,10 +383,13 @@ int main(int argc, char** argv) {
             selfTestMode = argv[++i];
         }
     }
-    // The expression selftest is pure CPU -- dispatch it before any
-    // window/GL setup so it runs headless (SSH, CI).
+    // These selftests are pure CPU -- dispatch them before any window/GL
+    // setup so they run headless (SSH, CI).
     if (selfTestMode == "expr") {
         return runExprSelfTest();
+    }
+    if (selfTestMode == "music") {
+        return runMusicSelfTest();
     }
 
     // Dev utility: dump the default framebuffer to a BMP after ~1.5s and
@@ -467,7 +534,7 @@ int main(int argc, char** argv) {
         if (selfTestMode == "decay") {
             return runDecaySelfTest(renderer);
         }
-        std::fprintf(stderr, "Unknown --selftest '%s' (use: decay, expr)\n", selfTestMode.c_str());
+        std::fprintf(stderr, "Unknown --selftest '%s' (use: decay, expr, music)\n", selfTestMode.c_str());
         return 1;
     }
 
@@ -528,7 +595,7 @@ int main(int argc, char** argv) {
     }
     Director director(scene);
     director.setEnabled(config.directorEnabled);
-    director.setIdleTimeoutSeconds(static_cast<float>(config.presetIntervalSeconds));
+    director.setMaxSceneSeconds(static_cast<float>(config.maxSceneSeconds));
 
     // Level 2: heuristic mood classifier (placeholder for a future TFLite
     // model -- see docs/ai-director.md#level-2). Always attached; it only
@@ -656,24 +723,21 @@ int main(int argc, char** argv) {
         menuItems.push_back(directorItem);
     }
     {
-        // Ceiling on how long the Auto Director lets a preset sit before
-        // forcing a change; a detected section change in the music still
-        // switches earlier (Director.cpp novelty detector).
-        static const int kIntervalValues[] = {5, 10, 15, 20, 30};
+        // What makes the Auto Director change scene. "Music" leaves it to the
+        // song; a time adds a ceiling for stretches where nothing happens
+        // (still landing on a downbeat). Drops and new sections always count.
+        static const int kSceneSeconds[] = {0, 10, 20, 30, 60};
         MenuItem intervalItem;
-        intervalItem.label = "Preset Interval";
-        intervalItem.options = {"5s", "10s", "15s", "20s", "30s"};
+        intervalItem.label = "Scene Change";
+        intervalItem.options = {"Music", "Max 10s", "Max 20s", "Max 30s", "Max 60s"};
         int intervalSelected = 0;
-        for (int i = 1; i < 5; ++i) {
-            if (std::abs(kIntervalValues[i] - config.presetIntervalSeconds) <
-                std::abs(kIntervalValues[intervalSelected] - config.presetIntervalSeconds)) {
-                intervalSelected = i;
-            }
+        for (int i = 0; i < 5; ++i) {
+            if (kSceneSeconds[i] == config.maxSceneSeconds) intervalSelected = i;
         }
         intervalItem.selected = intervalSelected;
         intervalItem.onChange = [&director, &config, &configPath](int idx) {
-            config.presetIntervalSeconds = kIntervalValues[idx];
-            director.setIdleTimeoutSeconds(static_cast<float>(config.presetIntervalSeconds));
+            config.maxSceneSeconds = kSceneSeconds[idx];
+            director.setMaxSceneSeconds(static_cast<float>(config.maxSceneSeconds));
             config.save(configPath);
         };
         menuItems.push_back(intervalItem);
@@ -800,6 +864,7 @@ int main(int argc, char** argv) {
 
     auto lastTime = std::chrono::steady_clock::now();
     float clock = 0.f;
+    EventLatch eventLatch;
     std::vector<float> waveSnapshot; // reused across frames (see Analyzer::waveformSnapshot)
     float hudTimer = 0.f;
     std::string hudLine1, hudLine2;
@@ -897,6 +962,7 @@ int main(int argc, char** argv) {
         }
 
         MusicalState music = analyzer.state();
+        eventLatch.apply(music);
         director.update(dt, music);
         scene.update(dt, music);
 
@@ -918,9 +984,12 @@ int main(int argc, char** argv) {
                 std::snprintf(buf1, sizeof(buf1), "geiss4pi | preset: %s | effect: %s",
                               scene.activePresetName().c_str(), effectTypeName(static_cast<EffectType>(rp.effect)));
                 std::snprintf(buf2, sizeof(buf2),
-                              "bpm: %5.1f  energy: %.2f  density: %.2f  auto: %s  fps: %.0f (%.1f ms)", music.bpm,
-                              music.energy, rp.density, director.enabled() ? "on" : "off", 1000.f / frameMsEma,
-                              frameMsEma);
+                              "bpm: %5.1f  beat %d/4  drive: %.2f  %s  auto: %s  fps: %.0f (%.1f ms)", music.bpm,
+                              music.beatInBar + 1, music.drive,
+                              music.breakdown ? (music.tension > 0.4f ? "BUILD-UP" : "breakdown")
+                              : music.locked  ? "groove"
+                                              : "free time",
+                              director.enabled() ? "on" : "off", 1000.f / frameMsEma, frameMsEma);
                 hudLine1 = buf1;
                 hudLine2 = buf2;
                 std::printf("\r[HUD] %s | %s   ", hudLine1.c_str(), hudLine2.c_str());

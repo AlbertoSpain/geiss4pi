@@ -120,6 +120,37 @@ void Renderer::createFbo(unsigned& fbo, unsigned& tex, int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Renderer::clearFeedback() {
+    for (unsigned fbo : fbos_) {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, internalW_, internalH_);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+// Drivers finish compiling a program when it's first drawn with, which on a
+// scene change means a visible hitch right on the beat. Draw one frame with
+// every effect and waveform type up front instead.
+void Renderer::warmUp() {
+    RenderParams params;
+    params.waveformThickness = 1.f;
+    std::vector<float> silence(kWaveformPoints, 0.f);
+    std::array<float, 32> spectrum{};
+    for (int effect = 0; effect < static_cast<int>(EffectType::Count); ++effect) {
+        params.effect = effect;
+        params.waveformMode = effect % 3; // line, circle, dots
+        renderFrame(params, silence, spectrum, 0.f);
+    }
+    params.effect = static_cast<int>(EffectType::WarpFeedback);
+    params.warpDxTo = Expression::compile("0");
+    renderFrame(params, silence, spectrum, 0.f);
+    glFinish();
+    clearFeedback();
+    currentIndex_ = 0;
+}
+
 void Renderer::setInternalResolution(int internalWidth, int internalHeight) {
     if (internalWidth == internalW_ && internalHeight == internalH_) return;
     glDeleteFramebuffers(2, fbos_);
@@ -128,13 +159,7 @@ void Renderer::setInternalResolution(int internalWidth, int internalHeight) {
     internalH_ = internalHeight;
     createFbo(fbos_[0], texs_[0], internalW_, internalH_);
     createFbo(fbos_[1], texs_[1], internalW_, internalH_);
-    for (unsigned fbo : fbos_) {
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glViewport(0, 0, internalW_, internalH_);
-        glClearColor(0.f, 0.f, 0.f, 1.f);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    clearFeedback();
     currentIndex_ = 0;
     presentFilterState_ = -1; // re-log the new internal -> display mapping
 }
@@ -147,13 +172,7 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     createFbo(fbos_[0], texs_[0], internalW_, internalH_);
     createFbo(fbos_[1], texs_[1], internalW_, internalH_);
 
-    for (unsigned fbo : fbos_) {
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glViewport(0, 0, internalW_, internalH_);
-        glClearColor(0.f, 0.f, 0.f, 1.f);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    clearFeedback();
 
     // Fullscreen quad: pos.xy, uv.xy
     float quad[] = {
@@ -240,35 +259,36 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-    const std::string& quadVert = useGLES_ ? shaders::kQuadVertES : shaders::kQuadVertCore;
+    const std::string& meshVert = useGLES_ ? shaders::kMeshVertES : shaders::kMeshVertCore;
+    const std::string& presentVert = useGLES_ ? shaders::kPresentVertES : shaders::kPresentVertCore;
     const std::string& waveVert = useGLES_ ? shaders::kWaveformVertES : shaders::kWaveformVertCore;
     const std::string& waveFrag = useGLES_ ? shaders::kWaveformFragES : shaders::kWaveformFragCore;
     const std::string& presentFrag = useGLES_ ? shaders::kPresentFragES : shaders::kPresentFragCore;
 
     effectPrograms_[static_cast<int>(EffectType::WarpFeedback)] = linkProgram(
-        quadVert.c_str(), (useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore).c_str(),
-        {{0, "aPos"}, {1, "aUv"}});
+        meshVert.c_str(), (useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore).c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
     effectPrograms_[static_cast<int>(EffectType::Particles)] = linkProgram(
-        quadVert.c_str(), (useGLES_ ? shaders::kParticlesFragES : shaders::kParticlesFragCore).c_str(),
-        {{0, "aPos"}, {1, "aUv"}});
+        meshVert.c_str(), (useGLES_ ? shaders::kParticlesFragES : shaders::kParticlesFragCore).c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
     effectPrograms_[static_cast<int>(EffectType::Plasma)] = linkProgram(
-        quadVert.c_str(), (useGLES_ ? shaders::kPlasmaFragES : shaders::kPlasmaFragCore).c_str(),
-        {{0, "aPos"}, {1, "aUv"}});
+        meshVert.c_str(), (useGLES_ ? shaders::kPlasmaFragES : shaders::kPlasmaFragCore).c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
     effectPrograms_[static_cast<int>(EffectType::Tunnel)] = linkProgram(
-        quadVert.c_str(), (useGLES_ ? shaders::kTunnelFragES : shaders::kTunnelFragCore).c_str(),
-        {{0, "aPos"}, {1, "aUv"}});
+        meshVert.c_str(), (useGLES_ ? shaders::kTunnelFragES : shaders::kTunnelFragCore).c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
     effectPrograms_[static_cast<int>(EffectType::Spectrum)] = linkProgram(
-        quadVert.c_str(), (useGLES_ ? shaders::kSpectrumFragES : shaders::kSpectrumFragCore).c_str(),
-        {{0, "aPos"}, {1, "aUv"}});
+        meshVert.c_str(), (useGLES_ ? shaders::kSpectrumFragES : shaders::kSpectrumFragCore).c_str(),
+        {{0, "aPos"}, {1, "aDisp"}});
 
     meshWarpProgram_ = linkProgram(
-        (useGLES_ ? shaders::kMeshVertES : shaders::kMeshVertCore).c_str(),
+        meshVert.c_str(),
         shaders::withMeshDisplacement(
             useGLES_ ? shaders::kWarpFeedbackFragES : shaders::kWarpFeedbackFragCore, useGLES_)
             .c_str(),
         {{0, "aPos"}, {1, "aDisp"}});
 
-    presentProgram_ = linkProgram(quadVert.c_str(), presentFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
+    presentProgram_ = linkProgram(presentVert.c_str(), presentFrag.c_str(), {{0, "aPos"}, {1, "aUv"}});
     waveformProgram_ = linkProgram(waveVert.c_str(), waveFrag.c_str(), {{0, "aPosT"}});
 
     for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
@@ -279,9 +299,12 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     waveUniforms_.paletteCyclePhase = glGetUniformLocation(waveformProgram_, "paletteCyclePhase");
     waveUniforms_.brightness = glGetUniformLocation(waveformProgram_, "brightness");
     waveUniforms_.pointSize = glGetUniformLocation(waveformProgram_, "pointSize");
+    waveUniforms_.lift = glGetUniformLocation(waveformProgram_, "waveLift");
     presentTexLoc_ = glGetUniformLocation(presentProgram_, "tex");
     presentFlashLoc_ = glGetUniformLocation(presentProgram_, "flash");
+    presentPunchLoc_ = glGetUniformLocation(presentProgram_, "punch");
 
+    warmUp();
     return true;
 }
 
@@ -350,6 +373,11 @@ Renderer::EffectUniforms Renderer::cacheEffectUniforms(unsigned program) {
     u.journeyCtr = glGetUniformLocation(program, "journeyCtr");
     u.fbDitherLsb = glGetUniformLocation(program, "fbDitherLsb");
     u.fbQuantEmu = glGetUniformLocation(program, "fbQuantEmu");
+    u.ambTime = glGetUniformLocation(program, "ambTime");
+    u.ambLevel = glGetUniformLocation(program, "ambLevel");
+    u.ambPalette = glGetUniformLocation(program, "ambPalette");
+    u.ambPhase = glGetUniformLocation(program, "ambPhase");
+    u.ambMirror = glGetUniformLocation(program, "ambMirror");
     return u;
 }
 
@@ -372,6 +400,11 @@ void Renderer::setEffectUniforms(const EffectUniforms& u, const RenderParams& p,
     glUniform1f(u.treble, p.treble);
     glUniform1f(u.energy, p.energy);
     glUniform1f(u.beatImpulse, p.beatImpulse);
+    glUniform1f(u.ambTime, time);
+    glUniform1f(u.ambLevel, p.ambient);
+    glUniform1i(u.ambPalette, p.paletteIndex);
+    glUniform1f(u.ambPhase, p.paletteCyclePhase);
+    glUniform1i(u.ambMirror, p.mirror);
     // The journey center is a per-frame constant (a function of `time` only):
     // evaluated here once instead of per pixel in the shader. Must stay
     // formula-identical to the old GLSL journeyCenter() in Shaders.h.
@@ -418,7 +451,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
 
     // --- Effect pass: writes this frame's base layer into the target FBO. ---
     // Per-vertex warp equations route warp_feedback through the mesh variant
-    // (schema v4c); every other case keeps the plain fullscreen quad.
+    // (schema v4c); the other programs ignore the mesh's displacements.
     bool meshWarp = effectIdx == static_cast<int>(EffectType::WarpFeedback) &&
                     (params.warpDxFrom || params.warpDyFrom || params.warpDxTo || params.warpDyTo);
     unsigned effectProgram = meshWarp ? meshWarpProgram_ : effectPrograms_[effectIdx];
@@ -430,11 +463,8 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, spectrumTex_);
     setEffectUniforms(meshWarp ? meshWarpUniforms_ : effectUniforms_[effectIdx], params, time);
-    if (meshWarp) {
-        drawWarpMesh(params);
-    } else {
-        drawFullscreenQuad();
-    }
+    if (meshWarp) updateWarpMesh(params);
+    drawMesh();
 
     // --- Seed pass: draw the audio waveform additively on top (unless disabled). ---
     if (params.waveformMode != 3) { // 3 == "none"
@@ -509,8 +539,15 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         glBlendFunc(GL_ONE, GL_ONE); // additive
         glUseProgram(waveformProgram_);
         glUniform1i(waveUniforms_.paletteIndex, params.paletteIndex);
-        glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase);
-        glUniform1f(waveUniforms_.brightness, params.waveformBrightness);
+        // Over a filled background (plasma, tunnel) the wave would share its
+        // colors and vanish: take them from the other side of the palette.
+        bool filled = effectIdx == static_cast<int>(EffectType::Plasma) ||
+                      effectIdx == static_cast<int>(EffectType::Tunnel);
+        glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase + (filled ? 0.5f : 0.f));
+        glUniform1f(waveUniforms_.lift, filled ? 0.45f : 0.12f);
+        // Dots overlap their neighbors and add up, so each one is dimmer.
+        glUniform1f(waveUniforms_.brightness,
+                    params.waveformBrightness * (filled ? 1.3f : 1.f) * (params.waveformMode == 2 ? 0.45f : 1.f));
         glUniform1f(waveUniforms_.pointSize, std::max(2.f, params.waveformThickness * 2.f));
 #if GEISS4PI_GL_CORE
         glBindVertexArray(waveVao_);
@@ -552,10 +589,11 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glBindTexture(GL_TEXTURE_2D, texs_[currentIndex_]);
     glUniform1i(presentTexLoc_, 0);
     glUniform1f(presentFlashLoc_, params.flash);
+    glUniform1f(presentPunchLoc_, params.punch);
     drawFullscreenQuad();
 }
 
-void Renderer::drawWarpMesh(const RenderParams& params) {
+void Renderer::updateWarpMesh(const RenderParams& params) {
     ExprContext ctx;
     ctx.time = params.exprTime;
     ctx.dt = params.exprDt;
@@ -588,12 +626,17 @@ void Renderer::drawWarpMesh(const RenderParams& params) {
         }
     }
 
+    // Whole-buffer upload for the same reason as uploadWaveVerts().
+    glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<long>(meshVerts_.size() * sizeof(float)),
+                 meshVerts_.data(), GL_STREAM_DRAW);
+}
+
+void Renderer::drawMesh() {
 #if GEISS4PI_GL_CORE
     glBindVertexArray(meshVao_);
 #endif
     glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<long>(meshVerts_.size() * sizeof(float)),
-                    meshVerts_.data());
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(1);
@@ -716,6 +759,7 @@ void Renderer::drawOverlays(const RenderParams& params, float time) {
     glBlendFunc(GL_ONE, GL_ONE);
     glUseProgram(waveformProgram_);
     glUniform1i(waveUniforms_.paletteIndex, params.paletteIndex);
+    glUniform1f(waveUniforms_.lift, 0.f);
     glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase);
 #if GEISS4PI_GL_CORE
     glBindVertexArray(waveVao_);

@@ -50,26 +50,30 @@ private:
         int prevTex = -1, spectrumTex = -1, time = -1, zoom = -1, rotate = -1, swirl = -1,
             wobble = -1, wobbleSpeed = -1, feedback = -1, density = -1, mirrorMode = -1,
             paletteIndex = -1, paletteCyclePhase = -1, bass = -1, mid = -1, treble = -1,
-            energy = -1, beatImpulse = -1, journeyCtr = -1, fbDitherLsb = -1, fbQuantEmu = -1;
+            energy = -1, beatImpulse = -1, journeyCtr = -1, fbDitherLsb = -1, fbQuantEmu = -1, ambTime = -1,
+            ambLevel = -1, ambPalette = -1, ambPhase = -1, ambMirror = -1;
     };
     struct WaveUniforms {
-        int paletteIndex = -1, paletteCyclePhase = -1, brightness = -1, pointSize = -1;
+        int paletteIndex = -1, paletteCyclePhase = -1, brightness = -1, pointSize = -1, lift = -1;
     };
 
     unsigned compileShader(unsigned type, const char* src);
     unsigned linkProgram(const char* vertSrc, const char* fragSrc,
                          std::initializer_list<std::pair<int, const char*>> attribs);
     void createFbo(unsigned& fbo, unsigned& tex, int w, int h);
+    void clearFeedback();
+    void warmUp();
     void beginFullscreenPass(unsigned fbo, int w, int h);
     void drawFullscreenQuad();
     EffectUniforms cacheEffectUniforms(unsigned program);
     void setEffectUniforms(const EffectUniforms& u, const RenderParams& params, float time);
 
-    // Warp mesh (docs/workplan.md#A7.3): evaluates the active presets'
-    // per-vertex equations on the coarse grid and draws it in place of the
-    // fullscreen quad for the effect pass. Assumes program/uniforms/textures
+    // Warp mesh (docs/workplan.md#A7.3), drawn in place of a fullscreen quad
+    // for the effect pass. updateWarpMesh evaluates the active presets'
+    // per-vertex equations on it; drawMesh assumes program/uniforms/textures
     // are already bound.
-    void drawWarpMesh(const RenderParams& params);
+    void updateWarpMesh(const RenderParams& params);
+    void drawMesh();
 
     // Overlay layer (docs/workplan.md#A5): beat-triggered radial bursts and
     // orbiting chasers, drawn as additive GL_POINTS into the feedback FBO
@@ -142,7 +146,7 @@ private:
     std::vector<Star> stars_;
     float lastGridStamp_ = -1e9f;
 
-    // One fragment program per EffectType, sharing the fullscreen-quad vertex shader.
+    // One fragment program per EffectType, sharing the warp-mesh vertex shader.
     unsigned effectPrograms_[static_cast<int>(EffectType::Count)] = {0, 0, 0, 0, 0};
     // warp_feedback variant fed by the warp mesh (adds the interpolated
     // per-vertex displacement to the feedback sample position).
@@ -155,6 +159,7 @@ private:
     WaveUniforms waveUniforms_;
     int presentTexLoc_ = -1;
     int presentFlashLoc_ = -1;
+    int presentPunchLoc_ = -1;
 
     // Per-frame scratch buffers, reused across frames (clear() keeps the
     // capacity) so the render loop does no steady-state heap allocation.

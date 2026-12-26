@@ -13,13 +13,47 @@ struct MusicalState {
     float mid = 0.f;
     float treble = 0.f;
     float energy = 0.f;
-    bool beat = false;
     float bpm = 0.f;
-    // Spectral novelty (0..1-ish, unbounded above): how much the spectrum
-    // shape just changed vs. its recent baseline. Spikes correlate with
-    // section changes (intro->verse->chorus); used by the L1 director for
-    // section-synced preset transitions (docs/ai-director.md).
-    float novelty = 0.f;
+
+    // Musical events (analysis/MusicTracker.h). A state is published every
+    // ~12 ms but read once per frame, so events travel as counters -- a flag
+    // would be missed between frames. EventLatch turns them into the
+    // per-frame flags below.
+    uint32_t beatCount = 0, barCount = 0, dropCount = 0, sectionCount = 0;
+    float beatStrength = 0.f; // how hard the drums hit on the last beat, 0..1
+    int beatInBar = 0;        // 0 = downbeat
+    bool locked = false;      // beats follow a steady tempo grid
+    bool breakdown = false;   // the bass has dropped out
+    float drive = 0.f;        // slow loudness relative to this song, 0..1
+    float tension = 0.f;      // 0..1, rises through a build-up
+
+    // True for exactly one frame per event (set by EventLatch).
+    bool beat = false;
+    bool bar = false;
+    bool drop = false;
+    bool section = false;
+};
+
+// Reader-side edge detector for MusicalState's event counters.
+class EventLatch {
+public:
+    void apply(MusicalState& m) {
+        if (primed_) {
+            m.beat = m.beatCount != beats_;
+            m.bar = m.barCount != bars_;
+            m.drop = m.dropCount != drops_;
+            m.section = m.sectionCount != sections_;
+        }
+        beats_ = m.beatCount;
+        bars_ = m.barCount;
+        drops_ = m.dropCount;
+        sections_ = m.sectionCount;
+        primed_ = true;
+    }
+
+private:
+    uint32_t beats_ = 0, bars_ = 0, drops_ = 0, sections_ = 0;
+    bool primed_ = false;
 };
 
 // Minimal single-writer/multi-reader seqlock for small POD snapshots. This is a

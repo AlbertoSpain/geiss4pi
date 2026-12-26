@@ -34,6 +34,7 @@ add_executable(geiss4pi
   src/audio/AudioOutput.cpp
   src/analysis/Fft.cpp
   src/analysis/Analyzer.cpp
+  src/analysis/MusicTracker.cpp
   src/scene/Expression.cpp
   src/scene/Preset.cpp
   src/scene/SceneState.cpp

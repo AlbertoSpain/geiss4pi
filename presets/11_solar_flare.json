@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "Solar Flare",
+  "effect": "spectrum",
+  "density": 0.6,
+  "intensity": 0.8,
+  "ambient": 0.34,
+  "mirror": "off",
+  "warp": {"zoom": 0.985, "rotate": 0.006, "swirl": 0.0, "wobble": 0.25, "wobble_speed": 0.0},
+  "feedback": 0.93,
+  "waveform": {"mode": "circle", "amplitude": 0.12, "thickness": 2.0, "brightness": 0.9, "scale": 0.75},
+  "palette": {"name": "fire", "cycle_speed": 0.05},
+  "beat": {"flash": 0.05, "zoom_kick": 0.015, "rotate_kick": 0.01, "decay": 5.0},
+  "audio_mod": {"bass_to_zoom": 0.4, "treble_to_brightness": 0.2},
+  "overlays": {
+    "burst": {"enabled": true, "count": 28, "speed": 0.6}
+  },
+  "per_frame": {
+    "rotate": "base * sin(time * 0.05)"
+  },
+  "transition_s": 2.0
+}

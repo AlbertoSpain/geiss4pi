@@ -2,52 +2,71 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace geiss4pi {
 
+namespace {
+constexpr float kMinDropGap = 4.f;     // seconds between a change and a drop's cut
+constexpr float kMinSectionGap = 7.f;  // ... and a section change
+constexpr float kMinCalmGap = 1.5f;    // ... and settling into a breakdown (it sets up the drop)
+constexpr float kManualHold = 15.f;    // seconds a manual choice is left alone
+constexpr int kPhraseBars = 4;         // variation inside a scene
+constexpr int kLivelySceneBars = 8;    // "Music" mode: longest scene without an event...
+constexpr int kCalmSceneBars = 16;     // ...and in quiet passages
+constexpr float kFreeTimeScene = 30.f; // same, when there is no steady beat to count
+} // namespace
+
 Director::Director(SceneState& scene) : scene_(scene) {}
 
-void Director::applySectionChange(const MusicalState&) {
-    // Level 2 bias: prefer a preset whose name hints at the classified mood,
-    // among the presets that aren't already active. Falls back to a plain
-    // random pick if nothing matches or no classifier is attached -- this is
-    // a heuristic seam, not a real recommender (docs/ai-director.md#level-2).
-    static const std::pair<const char*, const char*> kMoodHints[] = {
-        {"energetic", "Vortex"}, {"energetic", "Photon"}, {"energetic", "Strobe"},
-        {"calm", "Liquid"},      {"calm", "Plasma"},
-        {"dark", "Tunnel"},      {"dark", "Warp"},
-        {"bright", "Nebula"},    {"bright", "Analyzer"},
-    };
-
-    std::vector<std::string> names = scene_.presetNames();
-    std::vector<int> candidates;
-    if (moodClassifier_) {
-        for (const auto& hint : kMoodHints) {
-            if (lastMood_.mood != hint.first) continue;
-            for (size_t i = 0; i < names.size(); ++i) {
-                if (static_cast<int>(i) != scene_.activePresetIndex() && names[i].find(hint.second) != std::string::npos) {
-                    candidates.push_back(static_cast<int>(i));
-                }
-            }
-        }
+// Weighted random pick: presets whose intensity suits the moment (`spread` says
+// how strictly) are far more likely, and the last few scenes are out so the set keeps moving.
+int Director::pickPreset(float intensity, float spread) const {
+    int count = static_cast<int>(scene_.presetCount());
+    std::vector<float> weights(static_cast<size_t>(count), 0.f);
+    float total = 0.f;
+    for (int i = 0; i < count; ++i) {
+        bool seen = i == scene_.activePresetIndex() ||
+                    (count > 6 && std::find(recent_.begin(), recent_.end(), i) != recent_.end());
+        if (seen) continue;
+        float d = (scene_.presetIntensity(i) - intensity) / spread;
+        weights[static_cast<size_t>(i)] = std::exp(-0.5f * d * d) + 0.005f;
+        total += weights[static_cast<size_t>(i)];
     }
-
-    if (!candidates.empty()) {
-        int pick = candidates[static_cast<size_t>(std::rand()) % candidates.size()];
-        scene_.directorSelectPreset(pick, 3.f);
-    } else {
-        scene_.selectRandomPreset();
+    float r = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX) * total;
+    int last = scene_.activePresetIndex();
+    for (int i = 0; i < count; ++i) {
+        if (weights[static_cast<size_t>(i)] <= 0.f) continue;
+        last = i;
+        r -= weights[static_cast<size_t>(i)];
+        if (r <= 0.f) break;
     }
+    return last;
+}
+
+void Director::changeScene(float intensity, float spread, float transitionS, const char* reason,
+                           const MusicalState& music) {
+    if (lastMood_.mood == "energetic") intensity += 0.1f;
+    if (lastMood_.mood == "calm") intensity -= 0.1f;
+    recent_ = {scene_.activePresetIndex(), recent_[0], recent_[1]};
+    scene_.directorSelectPreset(pickPreset(std::clamp(intensity, 0.f, 1.f), spread), transitionS);
+    lastPresetIndex_ = scene_.activePresetIndex();
+    std::printf("[director] %s after %.1fs -> %s (%.0f bpm, drive %.2f)\n", reason, sceneAge_,
+                scene_.activePresetName().c_str(), music.bpm, music.drive);
+    sceneAge_ = 0.f;
+    sceneBars_ = 0;
+    pending_ = Pending::None;
 }
 
 void Director::update(float dt, const MusicalState& music) {
-    // Track preset changes from *any* source (manual or director) to reset the
-    // anti-monotony timer -- a keypress counts as "something happened" too.
     int current = scene_.activePresetIndex();
-    if (current != lastPresetIndex_) {
-        idleTimer_ = 0.f;
+    if (current != lastPresetIndex_) { // changed by hand (or first frame)
+        if (lastPresetIndex_ >= 0) manualHold_ = kManualHold;
         lastPresetIndex_ = current;
+        sceneAge_ = 0.f;
+        sceneBars_ = 0;
+        pending_ = Pending::None;
     }
 
     // Drain any Level 3 (remote LLM) directives regardless of enabled_, so a
@@ -57,29 +76,38 @@ void Director::update(float dt, const MusicalState& music) {
         for (const auto& directive : llmDirector_->drainDirectives()) {
             if (!enabled_) continue;
             int idx = scene_.findPresetByName(directive.presetName);
-            if (idx >= 0) scene_.directorSelectPreset(idx, 3.f);
+            if (idx < 0) continue;
+            scene_.directorSelectPreset(idx, 3.f);
+            lastPresetIndex_ = scene_.activePresetIndex();
+            sceneAge_ = 0.f;
+            sceneBars_ = 0;
         }
     }
 
     if (!enabled_) {
         scene_.directorSetDensity(-1.f); // release the density override back to the preset default
+        scene_.setMood(0.7f, 0.f);
         return;
     }
 
-    idleTimer_ += dt;
-    sectionRefractory_ = std::max(0.f, sectionRefractory_ - dt);
+    sceneAge_ += dt;
+    pendingAge_ += dt;
+    manualHold_ = std::max(0.f, manualHold_ - dt);
+    if (music.bar) ++sceneBars_;
 
-    // Energy mapping (docs/ai-director.md#level-1): louder passages get more
-    // on-screen density; quieter passages settle down. This composes with any
-    // manual density offset in SceneState -- manual input still wins.
-    scene_.directorSetDensity(std::clamp(0.25f + music.energy * 0.6f, 0.f, 1.f));
+    // Louder passages get more on screen, build-ups wind the motion up. Density
+    // follows slowly: it scales shader geometry (rings, cells), which must
+    // swell with the song, not jitter with every note.
+    density_ += (1.f - std::exp(-dt / 2.5f)) * (0.3f + 0.5f * music.drive - density_);
+    scene_.directorSetDensity(density_);
+    scene_.setMood(music.drive, music.tension);
 
     // Level 2: slow feature aggregate + periodic mood classification.
     const float aggAlpha = 0.01f;
-    aggregate_.bass = (1.f - aggAlpha) * aggregate_.bass + aggAlpha * music.bass;
-    aggregate_.mid = (1.f - aggAlpha) * aggregate_.mid + aggAlpha * music.mid;
-    aggregate_.treble = (1.f - aggAlpha) * aggregate_.treble + aggAlpha * music.treble;
-    aggregate_.energy = (1.f - aggAlpha) * aggregate_.energy + aggAlpha * music.energy;
+    aggregate_.bass += aggAlpha * (music.bass - aggregate_.bass);
+    aggregate_.mid += aggAlpha * (music.mid - aggregate_.mid);
+    aggregate_.treble += aggAlpha * (music.treble - aggregate_.treble);
+    aggregate_.energy += aggAlpha * (music.energy - aggregate_.energy);
     aggregate_.bpm = music.bpm > 0.f ? music.bpm : aggregate_.bpm;
     moodTimer_ += dt;
     if (moodClassifier_ && moodTimer_ > 5.f) {
@@ -87,38 +115,59 @@ void Director::update(float dt, const MusicalState& music) {
         lastMood_ = moodClassifier_->classify(aggregate_);
     }
 
-    // Section-change detection: novelty spike vs. an adaptive threshold, same
-    // shape as Analyzer's beat detector. On a genuine section change, land a
-    // preset switch on the next beat rather than mid-phrase. Tuned down
-    // (2.5 sigma / 0.03 floor -> 2.0 / 0.015) after on-device observation:
-    // transitions almost always came from the idle timer, i.e. real section
-    // changes were sailing under the old threshold.
-    const float alpha = 0.03f;
-    noveltyAvg_ = (1.f - alpha) * noveltyAvg_ + alpha * music.novelty;
-    float diff = music.novelty - noveltyAvg_;
-    noveltyVar_ = (1.f - alpha) * noveltyVar_ + alpha * diff * diff;
-    float threshold = noveltyAvg_ + 2.f * std::sqrt(std::max(noveltyVar_, 1e-6f));
+    if (scene_.presetCount() < 2) return;
+    const float beatS = music.locked && music.bpm > 0.f ? 60.f / music.bpm : 0.5f;
+    const bool free = manualHold_ <= 0.f;
 
-    // Latch the spike and wait (briefly) for a beat instead of requiring both
-    // on the same frame -- see pendingSectionChange_ in Director.h.
-    if (music.novelty > threshold && music.novelty > 0.015f && sectionRefractory_ <= 0.f) {
-        pendingSectionChange_ = 2.f;
-    } else {
-        pendingSectionChange_ = std::max(0.f, pendingSectionChange_ - dt);
+    // The drop: hit it on the spot, hard.
+    if (music.drop) {
+        scene_.accent(1.f);
+        if (free && sceneAge_ > kMinDropGap) {
+            changeScene(0.85f, 0.12f, 0.12f, "drop", music);
+            return;
+        }
     }
-    if (pendingSectionChange_ > 0.f && music.beat && scene_.presetCount() > 1) {
-        applySectionChange(music);
-        sectionRefractory_ = 20.f; // don't re-trigger for a while, even on a residual false positive
-        pendingSectionChange_ = 0.f;
-        idleTimer_ = 0.f;
+
+    if (music.section && sceneAge_ > kMinSectionGap) {
+        pending_ = Pending::Section;
+        pendingAge_ = 0.f;
+    }
+    if (music.breakdown && !wasBreakdown_ && sceneAge_ > kMinCalmGap) {
+        pending_ = Pending::Calm;
+        pendingAge_ = 0.f;
+    }
+    wasBreakdown_ = music.breakdown;
+
+    if (free && pending_ == Pending::Calm && (music.beat || pendingAge_ > 1.f)) {
+        changeScene(0.2f, 0.12f, 4.f * beatS, "breakdown", music);
+        return;
+    }
+    // A new section starts on a downbeat, and it takes a moment to notice one:
+    // if its first bar has only just begun hit the next beat, else wait for the
+    // next downbeat.
+    if (free && pending_ == Pending::Section &&
+        ((music.beat && (!music.locked || music.beatInBar <= 2)) || pendingAge_ > 3.f)) {
+        scene_.accent(0.5f);
+        changeScene(0.2f + 0.45f * music.drive, 0.25f, 0.5f * beatS, "section", music);
         return;
     }
 
-    // Anti-monotony (L1 v0): if nothing has changed the scene for a while,
-    // land a soft transition on the next beat.
-    if (idleTimer_ > idleTimeoutSeconds_ && music.beat) {
-        applySectionChange(music);
-        idleTimer_ = 0.f;
+    if (music.bar && sceneBars_ > 0 && sceneBars_ % kPhraseBars == 0) scene_.evolve();
+
+    // Nothing happened for long enough: move on, still on the bar. Never in a
+    // breakdown -- something is about to happen.
+    if (!free || music.breakdown) return;
+    bool due;
+    if (music.locked) {
+        bool longEnough = maxSceneSeconds_ > 0.f ? sceneAge_ >= maxSceneSeconds_ : sceneBars_ >= (music.drive > 0.5f ? kLivelySceneBars : kCalmSceneBars);
+        due = longEnough && music.bar;
+    } else {
+        float limit = maxSceneSeconds_ > 0.f ? maxSceneSeconds_ : kFreeTimeScene;
+        due = sceneAge_ >= limit && (music.beat || sceneAge_ > limit + 5.f);
+    }
+    if (due) {
+        scene_.accent(0.3f);
+        changeScene(0.2f + 0.45f * music.drive, 0.25f, 2.f * beatS, "phrase", music);
     }
 }
 

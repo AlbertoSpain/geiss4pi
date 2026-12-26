@@ -27,7 +27,12 @@ namespace geiss4pi::shaders {
 // ---------------------------------------------------------------------------
 inline const char* kPreambleCore = "#version 330 core\n";
 inline const char* kPreambleVertES = "#version 100\n";
-inline const char* kPreambleFragES = "#version 100\nprecision mediump float;\n";
+// highp wherever the GPU has it: drivers that really run mediump at 16 bits
+// break hash21 (its intermediates don't fit), which wipes out the particles and
+// the turbulence. The Pi's vc4 computes in 32 bits either way.
+inline const char* kPreambleFragES =
+    "#version 100\n"
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
 
 // ---------------------------------------------------------------------------
 // Shared GLSL snippets (dialect-agnostic bodies)
@@ -96,7 +101,8 @@ inline const char* kDecayFn = R"GLSL(
 uniform vec3 fbDitherLsb;
 uniform float fbQuantEmu;
 vec3 decayColor(vec3 c, float fb) {
-    vec3 v = max(c * fb - vec3(1.0 / 255.0), vec3(0.0));
+    // Trails fade into the ambient glow (kAmbientFn) instead of into black.
+    vec3 v = max(c * fb - vec3(1.0 / 255.0), vAmbient);
     if (fbDitherLsb.g > 0.0) {
         float n = hash21(gl_FragCoord.xy + fract(time * vec2(0.7131, 0.6491)) * 289.0) - 0.5;
         v = max(v + n * fbDitherLsb, vec3(0.0));
@@ -189,31 +195,60 @@ void main() {
 }
 )GLSL";
 
+// Slow drifting clouds of palette color behind every effect, so a sparse scene
+// reads as deep space rather than as an empty screen. It is all low
+// frequencies, so it's evaluated per vertex of the warp mesh (475 of them) and
+// interpolated: practically free on the Pi, where a per-pixel version would not
+// be. The uniforms have their own names because GLSL ES rejects one declared at
+// different precisions in the two stages.
+inline const char* kAmbientFn = R"GLSL(
+uniform float ambTime;
+uniform float ambLevel;
+uniform int ambPalette;
+uniform float ambPhase;
+uniform int ambMirror;
+vec3 ambientGlow(vec2 uv) {
+    vec2 c = foldUv(uv, ambMirror) - vec2(0.5);
+    c.x *= 1.7;
+    float t = ambTime * 0.3;
+    float a = sin(c.x * 3.3 + t + 1.7 * sin(c.y * 2.9 - t * 0.8));
+    float b = sin(c.y * 4.1 - t * 0.7 + 1.9 * sin(c.x * 2.3 + t * 0.6) + 2.0);
+    float clouds = smoothstep(-1.3, 1.7, a + b);
+    float hue = 0.22 * (a - b) + 0.45 * length(c) + ambPhase;
+    return palette(hue, ambPalette, 0.0) * clouds * ambLevel;
+}
+)GLSL";
+
 // ---------------------------------------------------------------------------
-// Warp mesh vertex shader (docs/workplan.md#A7.3): the fullscreen quad
-// replaced by a coarse grid whose per-vertex UV displacement (aDisp) is
-// computed on the CPU from preset per-vertex equations; the GPU interpolates
-// it across each cell for free -- MilkDrop's warp-mesh idea, GLES2-safe.
+// Effect pass vertex shader: a coarse grid instead of a fullscreen quad
+// (docs/workplan.md#A7.3), carrying the ambient glow and, for warp_feedback, a
+// per-vertex UV displacement (aDisp) computed on the CPU from preset equations;
+// the GPU interpolates both across each cell -- MilkDrop's warp-mesh idea,
+// GLES2-safe.
 // ---------------------------------------------------------------------------
-inline const std::string kMeshVertCore = std::string(kPreambleCore) + R"GLSL(
+inline const std::string kMeshVertCore = std::string(kPreambleCore) + kPaletteFn + kMirrorFn + kAmbientFn + R"GLSL(
 in vec2 aPos;
 in vec2 aDisp;
 out vec2 vUv;
 out vec2 vDisp;
+out vec3 vAmbient;
 void main() {
     vUv = aPos * 0.5 + 0.5;
+    vAmbient = ambientGlow(vUv);
     vDisp = aDisp;
     gl_Position = vec4(aPos, 0.0, 1.0);
 }
 )GLSL";
 
-inline const std::string kMeshVertES = std::string(kPreambleVertES) + R"GLSL(
+inline const std::string kMeshVertES = std::string(kPreambleVertES) + kPaletteFn + kMirrorFn + kAmbientFn + R"GLSL(
 attribute vec2 aPos;
 attribute vec2 aDisp;
 varying vec2 vUv;
 varying vec2 vDisp;
+varying vec3 vAmbient;
 void main() {
     vUv = aPos * 0.5 + 0.5;
+    vAmbient = ambientGlow(vUv);
     vDisp = aDisp;
     gl_Position = vec4(aPos, 0.0, 1.0);
 }
@@ -241,7 +276,31 @@ inline std::string withMeshDisplacement(std::string src, bool es) {
 // ---------------------------------------------------------------------------
 // Present pass: blit the effect FBO to the screen, plus the beat flash (added
 // here rather than as a second fullscreen blended quad at display resolution).
+// `punch` zooms the whole picture in for an instant on beats; living outside
+// the feedback loop it hits crisply and leaves no trace in the trails.
 // ---------------------------------------------------------------------------
+inline const std::string kPresentVertCore = std::string(kPreambleCore) + R"GLSL(
+in vec2 aPos;
+in vec2 aUv;
+uniform float punch;
+out vec2 vUv;
+void main() {
+    vUv = (aUv - 0.5) * (1.0 - punch) + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
+inline const std::string kPresentVertES = std::string(kPreambleVertES) + R"GLSL(
+attribute vec2 aPos;
+attribute vec2 aUv;
+uniform float punch;
+varying vec2 vUv;
+void main() {
+    vUv = (aUv - 0.5) * (1.0 - punch) + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)GLSL";
+
 inline const std::string kPresentFragCore = std::string(kPreambleCore) + R"GLSL(
 uniform sampler2D tex;
 uniform float flash;
@@ -259,7 +318,19 @@ void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb + vec3(flash), 1.0); }
 
 // ---------------------------------------------------------------------------
 // Waveform seed pass: each vertex is (clipX, clipY, t); color from the palette.
+// Some palettes pass through black, which cut a hole in the wave: waveColor
+// lifts those stretches to a dim warm white (`waveLift`, lower where trails
+// pile up on themselves and would wash out).
 // ---------------------------------------------------------------------------
+inline const char* kWaveColorFn = R"GLSL(
+uniform float waveLift;
+vec3 waveColor(vec3 c) {
+    c = max(c, vec3(0.0));
+    float missing = max(0.0, waveLift - max(c.r, max(c.g, c.b)));
+    return c + missing * vec3(1.0, 0.85, 0.75);
+}
+)GLSL";
+
 inline const std::string kWaveformVertCore = std::string(kPreambleCore) + R"GLSL(
 in vec3 aPosT;
 uniform int paletteIndex;
@@ -267,11 +338,12 @@ uniform float paletteCyclePhase;
 uniform float brightness;
 uniform float pointSize;
 out vec3 vColor;
-)GLSL" + kPaletteFn + R"GLSL(
+
+)GLSL" + kPaletteFn + kWaveColorFn + R"GLSL(
 void main() {
     gl_Position = vec4(aPosT.xy, 0.0, 1.0);
     gl_PointSize = pointSize;
-    vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
+    vColor = waveColor(palette(aPosT.z, paletteIndex, paletteCyclePhase)) * brightness;
 }
 )GLSL";
 
@@ -288,11 +360,12 @@ uniform float paletteCyclePhase;
 uniform float brightness;
 uniform float pointSize;
 varying vec3 vColor;
-)GLSL" + kPaletteFn + R"GLSL(
+
+)GLSL" + kPaletteFn + kWaveColorFn + R"GLSL(
 void main() {
     gl_Position = vec4(aPosT.xy, 0.0, 1.0);
     gl_PointSize = pointSize;
-    vColor = palette(aPosT.z, paletteIndex, paletteCyclePhase) * brightness;
+    vColor = waveColor(palette(aPosT.z, paletteIndex, paletteCyclePhase)) * brightness;
 }
 )GLSL";
 
@@ -325,6 +398,7 @@ uniform float energy;
 uniform float beatImpulse;
 uniform vec2 journeyCtr;
 in vec2 vUv;
+in vec3 vAmbient;
 out vec4 fragColor;
 )GLSL";
 
@@ -349,6 +423,7 @@ uniform float energy;
 uniform float beatImpulse;
 uniform vec2 journeyCtr;
 varying vec2 vUv;
+varying vec3 vAmbient;
 )GLSL";
 
 // ---------------------------------------------------------------------------
@@ -414,31 +489,32 @@ void main() {
 
 // ---------------------------------------------------------------------------
 // Effect 1: particles -- procedural audio-reactive particle field (3 fixed
-// layers; `density` scales particle count/size, not the loop trip count, so
-// the loop bound stays a compile-time constant everywhere, incl. old GLES2).
+// layers; `density` scales the particle count, not the loop trip count, so the
+// loop bound stays a compile-time constant everywhere, incl. old GLES2).
 // ---------------------------------------------------------------------------
 inline const std::string kParticlesFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 glowSum = vec3(0.0);
-    float cellBase = mix(4.0, 22.0, density);
-    // Four layers (instead of 3) for richer particle field depth
-    for (int i = 0; i < 4; i++) {
+    vec2 p = (uv - vec2(0.5)) * vec2(1.7, 1.0);
+    float cellBase = mix(3.0, 8.0, density);
+    // Three depths, nearer ones bigger and drifting faster. Each particle stays
+    // inside its own cell, or its neighbor's edge would cut it in half.
+    for (int i = 0; i < 3; i++) {
         float fi = float(i);
-        float scale = cellBase * (1.0 + fi * 0.7);
-        vec2 g = uv * scale;
+        float scale = cellBase * (1.0 + fi * 0.8);
+        vec2 g = p * scale + vec2(time * (0.25 - fi * 0.06), time * 0.09 * (fi - 1.0)) + fi * 7.3;
         vec2 cell = floor(g);
         vec2 f = fract(g);
         vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
-        vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
-        float d = length(f - center);
-        float size = 0.05 + 0.14 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
-        float glow = smoothstep(size, 0.0, d);
-        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.12);
-        glowSum += palette(hue, paletteIndex, 0.0) * glow * (0.8 + fi * 0.05);
+        vec2 center = vec2(0.5) + 0.22 * vec2(sin(time * 0.6 + rnd.x * 6.2831), cos(time * 0.8 + rnd.y * 6.2831));
+        float size = (0.1 + 0.16 * rnd.y) * (0.7 + 0.5 * bass + 0.4 * beatImpulse);
+        float glow = 1.0 - smoothstep(0.0, size, length(f - center));
+        float on = step(0.3, rnd.x); // some cells stay empty, so no grid shows
+        glowSum += palette(rnd.x * 1.4 + paletteCyclePhase, paletteIndex, 0.0) * (glow * glow * on * (1.0 - fi * 0.22));
     }
-    vec3 col = max(prevCol, glowSum * (0.6 + beatImpulse * 0.4));
+    vec3 col = max(prevCol, glowSum * (0.55 + 0.45 * beatImpulse + 0.2 * treble));
     fragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -448,31 +524,41 @@ void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
     vec3 glowSum = vec3(0.0);
-    float cellBase = mix(4.0, 22.0, density);
-    // Four layers (instead of 3) for richer particle field depth
-    for (int i = 0; i < 4; i++) {
+    vec2 p = (uv - vec2(0.5)) * vec2(1.7, 1.0);
+    float cellBase = mix(3.0, 8.0, density);
+    // Three depths, nearer ones bigger and drifting faster. Each particle stays
+    // inside its own cell, or its neighbor's edge would cut it in half.
+    for (int i = 0; i < 3; i++) {
         float fi = float(i);
-        float scale = cellBase * (1.0 + fi * 0.7);
-        vec2 g = uv * scale;
+        float scale = cellBase * (1.0 + fi * 0.8);
+        vec2 g = p * scale + vec2(time * (0.25 - fi * 0.06), time * 0.09 * (fi - 1.0)) + fi * 7.3;
         vec2 cell = floor(g);
         vec2 f = fract(g);
         vec2 rnd = vec2(hash21(cell + fi * 13.0), hash21(cell + fi * 13.0 + vec2(37.0, 17.0)));
-        vec2 center = rnd + 0.35 * vec2(sin(time * 0.6 + rnd.x * 6.2831 + fi), cos(time * 0.8 + rnd.y * 6.2831 + fi));
-        float d = length(f - center);
-        float size = 0.05 + 0.14 * (bass * 0.6 + treble * 0.4) * hash21(cell + 3.1 + fi);
-        float glow = smoothstep(size, 0.0, d);
-        float hue = fract(rnd.x + paletteCyclePhase + fi * 0.12);
-        glowSum += palette(hue, paletteIndex, 0.0) * glow * (0.8 + fi * 0.05);
+        vec2 center = vec2(0.5) + 0.22 * vec2(sin(time * 0.6 + rnd.x * 6.2831), cos(time * 0.8 + rnd.y * 6.2831));
+        float size = (0.1 + 0.16 * rnd.y) * (0.7 + 0.5 * bass + 0.4 * beatImpulse);
+        float glow = 1.0 - smoothstep(0.0, size, length(f - center));
+        float on = step(0.3, rnd.x); // some cells stay empty, so no grid shows
+        glowSum += palette(rnd.x * 1.4 + paletteCyclePhase, paletteIndex, 0.0) * (glow * glow * on * (1.0 - fi * 0.22));
     }
-    vec3 col = max(prevCol, glowSum * (0.6 + beatImpulse * 0.4));
+    vec3 col = max(prevCol, glowSum * (0.55 + 0.45 * beatImpulse + 0.2 * treble));
     gl_FragColor = vec4(col, 1.0);
 }
 )GLSL";
 
 // ---------------------------------------------------------------------------
 // Effect 2: plasma -- layered procedural noise fields modulated by audio bands.
+// plasmaShade carves dark valleys into it: at full brightness everywhere the
+// field was a flat wall of color that swallowed the waveform.
 // ---------------------------------------------------------------------------
-inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
+inline const char* kPlasmaShadeFn = R"GLSL(
+float plasmaShade(float v) {
+    float ridge = 0.5 + 0.5 * sin(v * 2.6);
+    return (0.1 + 0.5 * ridge * ridge) * (0.55 + 0.35 * energy + 0.25 * beatImpulse);
+}
+)GLSL";
+
+inline const std::string kPlasmaFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + kPlasmaShadeFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     float freqScale = mix(2.0, 10.0, density);
@@ -486,11 +572,11 @@ void main() {
     float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
     vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback * 0.9);
-    fragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
+    fragColor = vec4(max(col * plasmaShade(v), prevCol), 1.0);
 }
 )GLSL";
 
-inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
+inline const std::string kPlasmaFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + kPlasmaShadeFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
     float freqScale = mix(2.0, 10.0, density);
@@ -504,7 +590,7 @@ void main() {
     float t = v * 0.12 + 0.5;
     vec3 col = palette(t, paletteIndex, paletteCyclePhase);
     vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback * 0.9);
-    gl_FragColor = vec4(max(col * (0.7 + 0.5 * energy), prevCol), 1.0);
+    gl_FragColor = vec4(max(col * plasmaShade(v), prevCol), 1.0);
 }
 )GLSL";
 
@@ -522,7 +608,7 @@ void main() {
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
     vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
-    vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
+    vec3 col = max(prevCol, bandColor * (bass * 0.45 + 0.2 + 0.15 * beatImpulse) * smoothstep(0.02, 0.3, r));
     fragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -538,7 +624,7 @@ void main() {
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
     vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
-    vec3 col = max(prevCol, bandColor * (bass * 0.7 + 0.2));
+    vec3 col = max(prevCol, bandColor * (bass * 0.45 + 0.2 + 0.15 * beatImpulse) * smoothstep(0.02, 0.3, r));
     gl_FragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -551,15 +637,21 @@ void main() {
 inline const std::string kSpectrumFragCore = std::string(kPreambleCore) + kEffectUniformsCore + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec2 c = uv - vec2(0.5);
+    vec2 c = (uv - vec2(0.5)) * vec2(1.7, 1.0);
     float r = length(c);
-    float ang = atan(c.y, c.x);
-    float a01 = (ang + 3.14159265) / 6.2831853;
-    float mag = texture(spectrumTex, vec2(a01, 0.5)).r;
-    float barLen = mix(0.15, 0.48, density) * mag;
-    float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
-    vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
-    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback * 0.8);
+    // Bass at the bottom, treble at the top, same on both sides: no seam, and
+    // the busy half of the spectrum isn't squeezed into one corner. The tilt
+    // makes up for music having far less energy up there.
+    float a01 = abs(atan(c.x, -c.y)) / 3.14159265;
+    float mag = sqrt(min(texture(spectrumTex, vec2(0.02 + a01 * 0.8, 0.5)).r * (1.0 + 7.0 * a01), 1.0));
+    float inner = 0.13 + 0.03 * beatImpulse;
+    float len = mix(0.25, 0.75, density) * mag;
+    float d = (r - inner) / max(len, 0.01);
+    float spokes = smoothstep(0.15, 0.45, abs(fract(a01 * 24.0) - 0.5));
+    float bar = step(inner, r) * (1.0 - smoothstep(0.7, 1.0, d)) * (0.35 + 0.65 * spokes);
+    float ring = 1.0 - smoothstep(0.0, 0.012, abs(r - inner));
+    vec3 col = palette(a01 * 0.8 + 0.3 * d, paletteIndex, paletteCyclePhase) * (bar * (0.4 + 0.4 * mag) + ring * 0.7);
+    vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
     fragColor = vec4(max(col, prevCol), 1.0);
 }
 )GLSL";
@@ -567,15 +659,21 @@ void main() {
 inline const std::string kSpectrumFragES = std::string(kPreambleFragES) + kEffectUniformsES + kMirrorFn + kHashFn + kDecayFn + kNoiseFn + kJourneyFn + kPaletteFn + R"GLSL(
 void main() {
     vec2 uv = foldUv(vUv, mirrorMode);
-    vec2 c = uv - vec2(0.5);
+    vec2 c = (uv - vec2(0.5)) * vec2(1.7, 1.0);
     float r = length(c);
-    float ang = atan(c.y, c.x);
-    float a01 = (ang + 3.14159265) / 6.2831853;
-    float mag = texture2D(spectrumTex, vec2(a01, 0.5)).r;
-    float barLen = mix(0.15, 0.48, density) * mag;
-    float bar = smoothstep(barLen, barLen - 0.02, r) * step(0.05, r);
-    vec3 col = palette(a01, paletteIndex, paletteCyclePhase) * bar;
-    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback * 0.8);
+    // Bass at the bottom, treble at the top, same on both sides: no seam, and
+    // the busy half of the spectrum isn't squeezed into one corner. The tilt
+    // makes up for music having far less energy up there.
+    float a01 = abs(atan(c.x, -c.y)) / 3.14159265;
+    float mag = sqrt(min(texture2D(spectrumTex, vec2(0.02 + a01 * 0.8, 0.5)).r * (1.0 + 7.0 * a01), 1.0));
+    float inner = 0.13 + 0.03 * beatImpulse;
+    float len = mix(0.25, 0.75, density) * mag;
+    float d = (r - inner) / max(len, 0.01);
+    float spokes = smoothstep(0.15, 0.45, abs(fract(a01 * 24.0) - 0.5));
+    float bar = step(inner, r) * (1.0 - smoothstep(0.7, 1.0, d)) * (0.35 + 0.65 * spokes);
+    float ring = 1.0 - smoothstep(0.0, 0.012, abs(r - inner));
+    vec3 col = palette(a01 * 0.8 + 0.3 * d, paletteIndex, paletteCyclePhase) * (bar * (0.4 + 0.4 * mag) + ring * 0.7);
+    vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
     gl_FragColor = vec4(max(col, prevCol), 1.0);
 }
 )GLSL";

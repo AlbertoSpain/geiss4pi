@@ -29,6 +29,8 @@ Preset Preset::loadFromFile(const std::string& path) {
     p.name = getOr<std::string>(j, "name", p.name);
     p.effect = effectTypeFromName(getOr<std::string>(j, "effect", std::string(effectTypeName(p.effect))));
     p.density = getOr(j, "density", p.density);
+    p.intensity = getOr(j, "intensity", p.intensity);
+    p.ambient = getOr(j, "ambient", p.ambient);
     p.mirror = mirrorModeFromName(getOr<std::string>(j, "mirror", std::string(mirrorModeName(p.mirror))));
 
     if (j.contains("warp")) {

@@ -32,8 +32,8 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 - [x] FFT (2048, Hann) + band features + energy normalization
 - [x] Beat detection + BPM estimate
 - [x] 32-bin log-spaced spectrum (feeds the `spectrum` effect)
-- [x] Spectral novelty score (feeds L1 section-change detection)
-- [ ] Fixture-WAV unit tests for beat/BPM/novelty accuracy
+- [x] Beat grid + song structure tracking (`MusicTracker`; feeds the L1 director)
+- [x] Beat/tempo/drop accuracy test on a synthetic song (`--selftest music`)
 
 ## Phase 3 — Presets & live control ✅
 
@@ -61,8 +61,8 @@ Vision, architecture, preset schema, controls, AI director protocol, image desig
 ## Phase 5 — AI director ✅ (desktop), Pi: untested
 
 - [x] Scene-directive arbitration via SceneState's offset/override layer
-- [x] L1 rule engine v1: beat-synced preset transitions, spectral-novelty section
-      detection, energy→density mapping, anti-monotony
+- [x] L1 rule engine v2: scenes cut on drops, calm down in breakdowns, wind up through
+      build-ups and otherwise change on phrase boundaries; picked by preset intensity
 - [x] L2: heuristic mood classifier seam (`MoodClassifier`/`HeuristicMoodClassifier`) --
       **not a trained model yet**, biases L1's preset choice on section changes
 - [x] L3: LLM HTTP client (`LlmDirector`, libcurl) -- opt-in, disabled by default,

@@ -3,6 +3,8 @@
   "name": "Hyperspace",
   "effect": "tunnel",
   "density": 0.5,
+  "intensity": 0.85,
+  "ambient": 0.12,
   "mirror": "off",
   "warp": {"zoom": 0.99, "rotate": 0.008, "swirl": 0.0, "wobble": 0.3, "wobble_speed": 0.0},
   "feedback": 0.93,

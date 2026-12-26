@@ -3,6 +3,8 @@
   "name": "Nebula",
   "effect": "warp_feedback",
   "density": 0.5,
+  "intensity": 0.35,
+  "ambient": 0.38,
   "mirror": "off",
   "warp": {"zoom": 0.991, "rotate": 0.003, "swirl": 0.1, "wobble": 0.15, "wobble_speed": 0.7},
   "feedback": 0.97,

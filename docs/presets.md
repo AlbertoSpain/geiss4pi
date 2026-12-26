@@ -5,7 +5,7 @@ A preset is a JSON file describing a complete visual scene. Presets live in `pre
 and switching between presets interpolates every numeric parameter over a configurable
 transition time.
 
-## Schema (v5)
+## Schema (v6)
 
 ```jsonc
 {
@@ -16,6 +16,11 @@ transition time.
   "effect": "warp_feedback",        // which shader family renders this preset:
                                      // "warp_feedback" | "particles" | "plasma" |
                                      // "tunnel" | "spectrum" (docs/architecture.md#gfx)
+
+  "intensity": 0.5,                 // v6: 0 (calm) .. 1 (wild); the director matches it to
+                                     // the music
+  "ambient": 0.2,                   // v6: brightness of the drifting palette-colored glow
+                                     // behind everything (0 = black background)
 
   "density": 0.5,                   // 0..1: how much is on screen (effect-specific --
                                      // particle count, spectrum bars, band frequency...).
@@ -59,7 +64,7 @@ transition time.
   },
 
   "audio_mod": {
-    "bass_to_zoom": 0.5,            // how much bass energy modulates zoom (0..1)
+    "bass_to_zoom": 0.5,            // how much bass speeds up the zoom drift (0..1)
     "treble_to_brightness": 0.3     // treble modulates seed brightness (0..1)
   },
 
@@ -137,6 +142,11 @@ values shown for `Nebula` above, except modulations which default to 0).
   wants a different response can override it with a per-frame `wave_amplitude` equation.
 - **beat.\*** parameters are *impulses*: applied on beat detection, decayed exponentially
   by `decay`. This is what makes visuals "hit" with the music.
+- **Zoom drift**: `warp.zoom` below 1 carries the trails outward and fills the screen,
+  above 1 it sucks them into the center. `zoom_kick` pushes outward and `bass_to_zoom`
+  accelerates whatever direction the preset has. The whole flow surges on each beat.
+- **ambient** is computed per warp-mesh vertex, so it is nearly free on the Pi. Trails fade
+  into it instead of into black.
 - **audio_mod.\*** are continuous modulations from the smoothed `MusicalState` features.
 
 ## Overlays
@@ -246,27 +256,31 @@ automatic control compose predictably — and a keypress always beats the machin
 
 ## Built-in presets (initial set)
 
-Preset files are numbered (`presets/01_nebula.json` ... `presets/09_strobe.json`)
+Preset files are numbered (`presets/01_nebula.json` ... `presets/12_aurora.json`)
 because loading order previously depended on filesystem directory-iteration order,
 which is undefined and differed between macOS and the real Pi — the numeric prefix
-makes the 1-9 key order deterministic and intentional everywhere.
+makes the key order deterministic and intentional everywhere. `1`-`9` and `0` select the
+first ten; `N`/`P` reach the rest.
 
-Every built-in preset enables the starfield fly-through (counts/speeds tuned per
+Most built-in presets enable the starfield fly-through (counts/speeds tuned per
 character): star positions live in the renderer, not the preset, so switching
 presets never resets the field — the space journey continues seamlessly across
 the whole set.
 
-| Slot | Name | Effect | Character |
-| --- | --- | --- | --- |
-| 1 | Nebula | warp_feedback | slow outward drift, fire palette, soft flashes |
-| 2 | Vortex | warp_feedback | strong swirl, rainbow cycling, kaleidoscope |
-| 3 | Liquid | warp_feedback | heavy wobble, low rotation, aurora palette |
-| 4 | Deep Voyage | warp_feedback | starfield fly-through + comets, ocean palette |
-| 5 | Tunnel | warp_feedback | inward zoom, strong rotation, ocean palette |
-| 6 | Warp Core | tunnel | log-polar tunnel with scrolling depth bands |
-| 7 | Photon Storm | particles | audio-reactive particle field, rainbow cycling |
-| 8 | Smoke Grid | warp_feedback | dot lattices dissolving into rising smoke |
-| 9 | Strobe | warp_feedback | short trails, hard beat flashes, mono palette |
+| Slot | Name | Effect | Intensity | Character |
+| --- | --- | --- | --- | --- |
+| 1 | Nebula | warp_feedback | 0.35 | slow outward drift, fire palette, dissolving dot grid |
+| 2 | Vortex | warp_feedback | 0.75 | strong swirl, rainbow cycling, kaleidoscope |
+| 3 | Liquid | warp_feedback | 0.25 | heavy wobble, low rotation, aurora palette |
+| 4 | Deep Voyage | warp_feedback | 0.15 | starfield fly-through + comets, ocean palette |
+| 5 | Tunnel | warp_feedback | 0.5 | circular wave spinning outward, ocean palette |
+| 6 | Warp Core | tunnel | 0.7 | scrolling depth rings, bursts and chasers |
+| 7 | Photon Storm | particles | 0.9 | three-depth particle field, rainbow cycling |
+| 8 | Hyperspace | tunnel | 0.85 | fire rings with a fast starfield |
+| 9 | Mandala | tunnel | 0.45 | kaleidoscopic circular wave over rainbow rings |
+| 10 | Event Horizon | warp_feedback | 0.55 | big swelling wave, aurora palette |
+| 11 | Solar Flare | spectrum | 0.8 | the spectrum as flares around a dark sun |
+| 12 | Aurora | plasma | 0.2 | mirrored curtains of light behind the wave |
 
 `Space` picks a random preset; `E` cycles the effect type live (independent of the
 active preset), and `K` cycles the mirror/kaleidoscope modifier.

@@ -159,9 +159,9 @@ new presets keep that effect family or mirror style while their other parameters
 Press **`R`** at any time to clear every live override and return fully to the current
 preset's intended look. Overrides are session-only: restarting geiss4pi also clears them.
 
-With **Auto Director** enabled, the configured *Preset Interval* is the inactivity
-threshold after which it schedules a transition on the next detected beat; musical
-section changes can trigger one earlier. A useful VJ workflow is to let the director
+With **Auto Director** enabled, scenes follow the song: it cuts on drops, calms down in
+breakdowns, winds up through build-ups and otherwise moves on at the end of a phrase,
+always on the beat. *Scene Change* in the menu can add a time limit on top. A useful VJ workflow is to let the director
 choose scenes, intervene temporarily with the live controls, then press `R` to hand the
 complete look back to the presets. See [docs/controls.md](docs/controls.md) for the full
 control model.
