@@ -149,7 +149,7 @@ menu instead.
 | Choose a scene | `1`–`9` presets, `0` preset 10, `N`/`P` next/previous, `Space` random |
 | Shape the motion | Arrows zoom/rotate, `W`/`S` feedback (trail length), `F` flash |
 | Change the look | `C` palette, `V` waveform, `E` effect family, `K` mirror/kaleidoscope, `[`/`]` density |
-| Control the session | `A` auto director, `R` reset live overrides, `Tab` diagnostics HUD, `Esc` settings |
+| Control the session | `A` auto director, `R` reset live overrides, `Tab` diagnostics HUD, `Esc` settings, `Shift`+`Q` quit |
 
 **Important: most live adjustments are sticky.** Zoom, rotation, feedback, palette,
 waveform, effect, mirror, and density changes remain active when presets change —

@@ -26,7 +26,7 @@ touching the rest of the system.
 | `R` | Reset live offsets to preset defaults |
 | `Tab` | Toggle on-screen HUD (off by default -- see below) |
 | `Esc` | Open configuration menu |
-| `Q` (desktop only) | Quit |
+| `Shift`+`Q` | Quit (plain `Q` does nothing, so a slip can't end a session). On the appliance, bring it back with `sudo systemctl start geiss4pi` or a reboot |
 
 Holding an arrow key accumulates the bias; `R` clears it. Manual density/palette/effect/
 mirror overrides persist until `R` is pressed; the director's own density modulation still

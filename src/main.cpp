@@ -776,7 +776,7 @@ int main(int argc, char** argv) {
         // On the appliance the unit uses Restart=on-failure, so a menu exit
         // stays exited instead of being respawned two seconds later.
         MenuItem exitItem;
-        exitItem.label = "Exit Visualizer";
+        exitItem.label = "Exit Visualizer (Shift+Q)";
         exitItem.onConfirm = []() {
             SDL_Event quit{};
             quit.type = SDL_QUIT;
@@ -848,7 +848,8 @@ int main(int argc, char** argv) {
                           outputSelected, outputOnChange});
 #endif
     setupSteps.push_back({"Controls",
-                          "1-0 presets, N/P next/prev, Space random, arrows zoom/rotate, E effect, K mirror.",
+                          "1-0 presets, N/P next/prev, Space random, arrows zoom/rotate, E effect, K mirror. "
+                          "Shift+Q closes the visualizer.",
                           {},
                           0,
                           nullptr});

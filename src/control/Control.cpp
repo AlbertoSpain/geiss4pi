@@ -6,8 +6,8 @@
 namespace geiss4pi {
 
 namespace {
-ControlAction mapKey(SDL_Keycode key) {
-    switch (key) {
+ControlAction mapKey(const SDL_Keysym& pressed) {
+    switch (pressed.sym) {
         case SDLK_1: return ControlAction::SelectPreset1;
         case SDLK_2: return ControlAction::SelectPreset2;
         case SDLK_3: return ControlAction::SelectPreset3;
@@ -38,7 +38,9 @@ ControlAction mapKey(SDL_Keycode key) {
         case SDLK_r: return ControlAction::ResetOffsets;
         case SDLK_TAB: return ControlAction::ToggleHud;
         case SDLK_ESCAPE: return ControlAction::OpenMenu;
-        case SDLK_q: return ControlAction::Quit;
+        // Needs Shift: a bare Q sits among the live controls, and one slip
+        // mid-session used to drop the show to a login prompt.
+        case SDLK_q: return (pressed.mod & KMOD_SHIFT) ? ControlAction::Quit : ControlAction::None;
         default: return ControlAction::None;
     }
 }
@@ -55,7 +57,7 @@ bool ControlHandler::pollEvents() {
             if (overlay_.isOpen()) {
                 handleOverlayKey(e.key.keysym.sym);
             } else {
-                handleAction(mapKey(e.key.keysym.sym));
+                handleAction(mapKey(e.key.keysym));
             }
         }
     }
