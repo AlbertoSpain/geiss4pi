@@ -61,6 +61,8 @@ const MusicTracker::Output& MusicTracker::process(const std::array<float, kBands
     prevLog_[hop_ & 1] = logMag;
     flux = flux / kBands + lowFlux / kLowBands;
 
+    updateHits(flux);
+
     // Whiten the envelope so a quiet intro and a loud chorus weigh the same.
     envMean_ += smoothing(0.4f, rate_) * (flux - envMean_);
     float peak = std::max(0.f, flux - envMean_);
@@ -208,6 +210,24 @@ void MusicTracker::updatePhase() {
         phaseMisses_ = 0;
     }
     while (nextBeat_ < lastBeatHop_ + 0.5 * period_) nextBeat_ += period_;
+}
+
+// Ears get used to a steady kick; what moves you is what breaks the pattern.
+// So an attack only counts as a hit when it beats the level this song has got
+// us used to, which follows the hardest attacks quickly and forgets slowly.
+void MusicTracker::updateHits(float flux) {
+    ++sinceHit_;
+    if (flux > 1.18f * hitRef_ && flux > 0.5f && static_cast<float>(sinceHit_) > 0.3f * rate_ &&
+        static_cast<float>(hop_) > 4.f * rate_) {
+        ++out_.hitCount;
+        out_.hitStrength = std::clamp(0.4f + (flux / std::max(hitRef_, 0.1f) - 1.18f), 0.f, 1.f);
+        sinceHit_ = 0;
+    }
+    hitWindow_ = std::max(hitWindow_, flux);
+    if (static_cast<float>(++hitHops_) < 0.5f * rate_) return;
+    hitRef_ += (hitWindow_ > hitRef_ ? 0.4f : 0.08f) * (hitWindow_ - hitRef_);
+    hitWindow_ = 0.f;
+    hitHops_ = 0;
 }
 
 void MusicTracker::fireBeat(float strength) {

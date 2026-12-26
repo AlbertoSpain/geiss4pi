@@ -25,6 +25,9 @@ struct Config {
     // trance-like drift.
     float motionSpeed = 0.7f;
 
+    // Picture brightness in percent (menu: "Brightness"); 100 = as designed.
+    int brightnessPercent = 100;
+
     // Internal render resolution preset: "low" (1/3 of the display mode),
     // "medium" (1/2), "high" (native, capped at 1080p). Empty = platform
     // default (high on desktop, medium on the Pi). The present pass always

@@ -144,9 +144,11 @@ values shown for `Nebula` above, except modulations which default to 0).
   by `decay`. This is what makes visuals "hit" with the music.
 - **Zoom drift**: `warp.zoom` below 1 carries the trails outward and fills the screen,
   above 1 it sucks them into the center. `zoom_kick` pushes outward and `bass_to_zoom`
-  accelerates whatever direction the preset has. The whole flow surges on each beat.
-- **ambient** is computed per warp-mesh vertex, so it is nearly free on the Pi. Trails fade
-  into it instead of into black.
+  accelerates whatever direction the preset has. The whole flow surges on hits.
+- **ambient** is a few faint nebula patches with black between them, computed per warp-mesh
+  vertex, so it is nearly free on the Pi. Keep it low (built-ins use 0.05-0.16).
+- **Black stays black**: bright areas of the trails burn off faster than dim ones, so no
+  `feedback` value can build up into a white screen.
 - **audio_mod.\*** are continuous modulations from the smoothed `MusicalState` features.
 
 ## Overlays
@@ -262,8 +264,7 @@ which is undefined and differed between macOS and the real Pi — the numeric pr
 makes the key order deterministic and intentional everywhere. `1`-`9` and `0` select the
 first ten; `N`/`P` reach the rest.
 
-Most built-in presets enable the starfield fly-through (counts/speeds tuned per
-character): star positions live in the renderer, not the preset, so switching
+Every built-in preset enables the same starfield fly-through: star positions live in the renderer, not the preset, so switching
 presets never resets the field — the space journey continues seamlessly across
 the whole set.
 

@@ -28,6 +28,8 @@ public:
     // Live quality change (menu): reallocate the feedback targets at a new
     // internal size. Trails restart from black and refill within seconds.
     void setInternalResolution(int internalWidth, int internalHeight);
+    // Overall picture brightness, 0..1 (the menu and HUD are not affected).
+    void setBrightness(float brightness) { brightness_ = brightness; }
     void renderFrame(const RenderParams& params, const std::vector<float>& waveform,
                       const std::array<float, 32>& spectrumBins, float time);
     void shutdown();
@@ -160,6 +162,8 @@ private:
     int presentTexLoc_ = -1;
     int presentFlashLoc_ = -1;
     int presentPunchLoc_ = -1;
+    int presentGainLoc_ = -1;
+    float brightness_ = 1.f;
 
     // Per-frame scratch buffers, reused across frames (clear() keeps the
     // capacity) so the render loop does no steady-state heap allocation.

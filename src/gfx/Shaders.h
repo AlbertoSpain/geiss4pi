@@ -101,8 +101,13 @@ inline const char* kDecayFn = R"GLSL(
 uniform vec3 fbDitherLsb;
 uniform float fbQuantEmu;
 vec3 decayColor(vec3 c, float fb) {
-    // Trails fade into the ambient glow (kAmbientFn) instead of into black.
-    vec3 v = max(c * fb - vec3(1.0 / 255.0), vAmbient);
+    // Space stays black. Bright areas burn off faster than dim ones, so nothing
+    // can pile up into a white wash however long the trails are set, and the
+    // subtraction clears the last grey haze. Trails end in the ambient glow
+    // (kAmbientFn), which is black almost everywhere.
+    float peak = max(c.r, max(c.g, c.b));
+    float keep = min(fb, 0.985) - 0.11 * peak * peak;
+    vec3 v = max(c * keep - vec3(2.5 / 255.0), vAmbient);
     if (fbDitherLsb.g > 0.0) {
         float n = hash21(gl_FragCoord.xy + fract(time * vec2(0.7131, 0.6491)) * 289.0) - 0.5;
         v = max(v + n * fbDitherLsb, vec3(0.0));
@@ -195,8 +200,8 @@ void main() {
 }
 )GLSL";
 
-// Slow drifting clouds of palette color behind every effect, so a sparse scene
-// reads as deep space rather than as an empty screen. It is all low
+// A few faint nebula patches drifting behind every effect: enough for a sparse
+// scene to read as deep space, never enough to stop the background being black. It is all low
 // frequencies, so it's evaluated per vertex of the warp mesh (475 of them) and
 // interpolated: practically free on the Pi, where a per-pixel version would not
 // be. The uniforms have their own names because GLSL ES rejects one declared at
@@ -213,7 +218,7 @@ vec3 ambientGlow(vec2 uv) {
     float t = ambTime * 0.3;
     float a = sin(c.x * 3.3 + t + 1.7 * sin(c.y * 2.9 - t * 0.8));
     float b = sin(c.y * 4.1 - t * 0.7 + 1.9 * sin(c.x * 2.3 + t * 0.6) + 2.0);
-    float clouds = smoothstep(-1.3, 1.7, a + b);
+    float clouds = smoothstep(0.1, 2.0, a + b); // patches with black between them
     float hue = 0.22 * (a - b) + 0.45 * length(c) + ambPhase;
     return palette(hue, ambPalette, 0.0) * clouds * ambLevel;
 }
@@ -304,16 +309,18 @@ void main() {
 inline const std::string kPresentFragCore = std::string(kPreambleCore) + R"GLSL(
 uniform sampler2D tex;
 uniform float flash;
+uniform float gain;
 in vec2 vUv;
 out vec4 fragColor;
-void main() { fragColor = vec4(texture(tex, vUv).rgb + vec3(flash), 1.0); }
+void main() { fragColor = vec4((texture(tex, vUv).rgb + vec3(flash)) * gain, 1.0); }
 )GLSL";
 
 inline const std::string kPresentFragES = std::string(kPreambleFragES) + R"GLSL(
 uniform sampler2D tex;
 uniform float flash;
+uniform float gain;
 varying vec2 vUv;
-void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb + vec3(flash), 1.0); }
+void main() { gl_FragColor = vec4((texture2D(tex, vUv).rgb + vec3(flash)) * gain, 1.0); }
 )GLSL";
 
 // ---------------------------------------------------------------------------
@@ -548,13 +555,14 @@ void main() {
 
 // ---------------------------------------------------------------------------
 // Effect 2: plasma -- layered procedural noise fields modulated by audio bands.
-// plasmaShade carves dark valleys into it: at full brightness everywhere the
-// field was a flat wall of color that swallowed the waveform.
+// plasmaShade keeps only its crests, as filaments of light on black: at full
+// brightness everywhere it was a flat wall of color that swallowed the waveform.
 // ---------------------------------------------------------------------------
 inline const char* kPlasmaShadeFn = R"GLSL(
 float plasmaShade(float v) {
     float ridge = 0.5 + 0.5 * sin(v * 2.6);
-    return (0.1 + 0.5 * ridge * ridge) * (0.55 + 0.35 * energy + 0.25 * beatImpulse);
+    ridge *= ridge;
+    return 0.6 * ridge * ridge * (0.45 + 0.25 * energy + 0.4 * beatImpulse);
 }
 )GLSL";
 
@@ -607,8 +615,9 @@ void main() {
     float freq = mix(2.0, 10.0, density);
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
+    float ring = 1.0 - smoothstep(0.0, 0.22, abs(bands - 0.5)); // lines of light, black between
     vec3 prevCol = decayColor(texture(prevTex, journeyUv(uv, time)).rgb, feedback);
-    vec3 col = max(prevCol, bandColor * (bass * 0.45 + 0.2 + 0.15 * beatImpulse) * smoothstep(0.02, 0.3, r));
+    vec3 col = max(prevCol, bandColor * (bass * 0.3 + 0.2 + 0.3 * beatImpulse) * ring * smoothstep(0.02, 0.3, r));
     fragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -623,8 +632,9 @@ void main() {
     float freq = mix(2.0, 10.0, density);
     float bands = fract(depth * freq - time * 0.6);
     vec3 bandColor = palette(bands, paletteIndex, paletteCyclePhase);
+    float ring = 1.0 - smoothstep(0.0, 0.22, abs(bands - 0.5)); // lines of light, black between
     vec3 prevCol = decayColor(texture2D(prevTex, journeyUv(uv, time)).rgb, feedback);
-    vec3 col = max(prevCol, bandColor * (bass * 0.45 + 0.2 + 0.15 * beatImpulse) * smoothstep(0.02, 0.3, r));
+    vec3 col = max(prevCol, bandColor * (bass * 0.3 + 0.2 + 0.3 * beatImpulse) * ring * smoothstep(0.02, 0.3, r));
     gl_FragColor = vec4(col, 1.0);
 }
 )GLSL";

@@ -45,10 +45,11 @@ int Director::pickPreset(float intensity, float spread) const {
     return last;
 }
 
-void Director::changeScene(float intensity, float spread, float transitionS, const char* reason,
+void Director::changeScene(bool newColors, float intensity, float spread, float transitionS, const char* reason,
                            const MusicalState& music) {
     if (lastMood_.mood == "energetic") intensity += 0.1f;
     if (lastMood_.mood == "calm") intensity -= 0.1f;
+    scene_.holdPalette(!newColors);
     recent_ = {scene_.activePresetIndex(), recent_[0], recent_[1]};
     scene_.directorSelectPreset(pickPreset(std::clamp(intensity, 0.f, 1.f), spread), transitionS);
     lastPresetIndex_ = scene_.activePresetIndex();
@@ -64,6 +65,7 @@ void Director::update(float dt, const MusicalState& music) {
     if (current != lastPresetIndex_) { // changed by hand (or first frame)
         if (lastPresetIndex_ >= 0) manualHold_ = kManualHold;
         lastPresetIndex_ = current;
+        scene_.holdPalette(false); // picked by hand: show it as designed
         sceneAge_ = 0.f;
         sceneBars_ = 0;
         pending_ = Pending::None;
@@ -123,7 +125,7 @@ void Director::update(float dt, const MusicalState& music) {
     if (music.drop) {
         scene_.accent(1.f);
         if (free && sceneAge_ > kMinDropGap) {
-            changeScene(0.85f, 0.12f, 0.12f, "drop", music);
+            changeScene(true, 0.85f, 0.12f, 0.12f, "drop", music);
             // Often heard just ahead of its own downbeat: that one opens the
             // first bar, it doesn't complete one.
             if (music.beatInBar != 0) sceneBars_ = -1;
@@ -142,7 +144,7 @@ void Director::update(float dt, const MusicalState& music) {
     wasBreakdown_ = music.breakdown;
 
     if (free && pending_ == Pending::Calm && (music.beat || pendingAge_ > 1.f)) {
-        changeScene(0.2f, 0.12f, 4.f * beatS, "breakdown", music);
+        changeScene(false, 0.2f, 0.12f, 4.f * beatS, "breakdown", music);
         return;
     }
     // A new section starts on a downbeat, and it takes a moment to notice one:
@@ -151,7 +153,7 @@ void Director::update(float dt, const MusicalState& music) {
     if (free && pending_ == Pending::Section &&
         ((music.beat && (!music.locked || music.beatInBar <= 2)) || pendingAge_ > 3.f)) {
         scene_.accent(0.5f);
-        changeScene(0.2f + 0.45f * music.drive, 0.25f, 0.5f * beatS, "section", music);
+        changeScene(true, 0.2f + 0.45f * music.drive, 0.25f, 0.5f * beatS, "section", music);
         return;
     }
 
@@ -170,7 +172,7 @@ void Director::update(float dt, const MusicalState& music) {
     }
     if (due) {
         scene_.accent(0.3f);
-        changeScene(0.2f + 0.45f * music.drive, 0.25f, 2.f * beatS, "phrase", music);
+        changeScene(false, 0.2f + 0.45f * music.drive, 0.25f, 2.f * beatS, "phrase", music);
     }
 }
 

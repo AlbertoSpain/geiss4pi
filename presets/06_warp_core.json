@@ -4,7 +4,7 @@
   "effect": "tunnel",
   "density": 0.6,
   "intensity": 0.7,
-  "ambient": 0.12,
+  "ambient": 0.08,
   "mirror": "off",
   "warp": {"zoom": 0.993, "rotate": 0.01, "swirl": 0.0, "wobble": 0.25, "wobble_speed": 0.0},
   "feedback": 0.9,
@@ -15,7 +15,7 @@
   "overlays": {
     "burst": {"enabled": true, "count": 32, "speed": 0.55},
     "chasers": {"enabled": true, "count": 8, "radius": 0.3},
-    "starfield": {"enabled": false, "count": 100, "speed": 0.85}
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8}
   },
   "per_frame": {
     "rotate": "base * sin(time * 0.05)",

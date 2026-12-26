@@ -254,9 +254,11 @@ void Overlay::renderMenu(TextRenderer& text, int screenW, int screenH) {
     // frame (the live visualizer), unlike the full-takeover setup screen.
     text.drawRect(0.f, 0.f, sw, sh, 0.f, 0.f, 0.f, 0.55f, screenW, screenH);
 
-    float rowH = lhB + 20.f * s;
     float pad = 28.f * s;
     float cardW = std::min(620.f * s, sw - 80.f * s);
+    // Comfortable rows, tightened when the list wouldn't fit the screen.
+    float chrome = pad + lhT + 8.f * s + 4.f * s + 20.f * s + 18.f * s + lhS + pad * 0.7f;
+    float rowH = std::min(lhB + 20.f * s, (sh - 24.f * s - chrome) / static_cast<float>(items_.size()));
     float cardH = pad + lhT + 8.f * s + 4.f * s + 20.f * s + static_cast<float>(items_.size()) * rowH +
                   18.f * s + lhS + pad * 0.7f;
     float cardX = (sw - cardW) / 2.f;

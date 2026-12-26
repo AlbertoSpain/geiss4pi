@@ -303,6 +303,7 @@ bool Renderer::init(int internalWidth, int internalHeight, bool useGLES) {
     presentTexLoc_ = glGetUniformLocation(presentProgram_, "tex");
     presentFlashLoc_ = glGetUniformLocation(presentProgram_, "flash");
     presentPunchLoc_ = glGetUniformLocation(presentProgram_, "punch");
+    presentGainLoc_ = glGetUniformLocation(presentProgram_, "gain");
 
     warmUp();
     return true;
@@ -544,10 +545,10 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
         bool filled = effectIdx == static_cast<int>(EffectType::Plasma) ||
                       effectIdx == static_cast<int>(EffectType::Tunnel);
         glUniform1f(waveUniforms_.paletteCyclePhase, params.paletteCyclePhase + (filled ? 0.5f : 0.f));
-        glUniform1f(waveUniforms_.lift, filled ? 0.45f : 0.12f);
+        glUniform1f(waveUniforms_.lift, filled ? 0.2f : 0.12f);
         // Dots overlap their neighbors and add up, so each one is dimmer.
         glUniform1f(waveUniforms_.brightness,
-                    params.waveformBrightness * (filled ? 1.3f : 1.f) * (params.waveformMode == 2 ? 0.45f : 1.f));
+                    params.waveformBrightness * (params.waveformMode == 2 ? 0.45f : 1.f));
         glUniform1f(waveUniforms_.pointSize, std::max(2.f, params.waveformThickness * 2.f));
 #if GEISS4PI_GL_CORE
         glBindVertexArray(waveVao_);
@@ -590,6 +591,7 @@ void Renderer::renderFrame(const RenderParams& params, const std::vector<float>&
     glUniform1i(presentTexLoc_, 0);
     glUniform1f(presentFlashLoc_, params.flash);
     glUniform1f(presentPunchLoc_, params.punch);
+    glUniform1f(presentGainLoc_, brightness_);
     drawFullscreenQuad();
 }
 

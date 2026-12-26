@@ -4,7 +4,7 @@
   "effect": "warp_feedback",
   "density": 0.5,
   "intensity": 0.35,
-  "ambient": 0.38,
+  "ambient": 0.14,
   "mirror": "off",
   "warp": {"zoom": 0.991, "rotate": 0.003, "swirl": 0.1, "wobble": 0.15, "wobble_speed": 0.7},
   "feedback": 0.97,
@@ -15,7 +15,7 @@
   "overlays": {
     "comets": {"enabled": false, "count": 3, "speed": 0.22},
     "grid": {"enabled": true, "size": 24, "interval_s": 8.0},
-    "starfield": {"enabled": true, "count": 90, "speed": 0.7}
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8}
   },
   "per_frame": {
     "wobble": "base * (0.7 + 0.6 * energy)"

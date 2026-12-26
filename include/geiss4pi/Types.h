@@ -21,6 +21,8 @@ struct MusicalState {
     // per-frame flags below.
     uint32_t beatCount = 0, barCount = 0, dropCount = 0, sectionCount = 0;
     float beatStrength = 0.f; // how hard the drums hit on the last beat, 0..1
+    uint32_t hitCount = 0;    // stands out from what the song has been doing
+    float hitStrength = 0.f;  // by how much, 0..1
     int beatInBar = 0;        // 0 = downbeat
     bool locked = false;      // beats follow a steady tempo grid
     bool breakdown = false;   // the bass has dropped out
@@ -32,6 +34,7 @@ struct MusicalState {
     bool bar = false;
     bool drop = false;
     bool section = false;
+    bool hit = false;
 };
 
 // Reader-side edge detector for MusicalState's event counters.
@@ -43,16 +46,18 @@ public:
             m.bar = m.barCount != bars_;
             m.drop = m.dropCount != drops_;
             m.section = m.sectionCount != sections_;
+            m.hit = m.hitCount != hits_;
         }
         beats_ = m.beatCount;
         bars_ = m.barCount;
         drops_ = m.dropCount;
         sections_ = m.sectionCount;
+        hits_ = m.hitCount;
         primed_ = true;
     }
 
 private:
-    uint32_t beats_ = 0, bars_ = 0, drops_ = 0, sections_ = 0;
+    uint32_t beats_ = 0, bars_ = 0, drops_ = 0, sections_ = 0, hits_ = 0;
     bool primed_ = false;
 };
 

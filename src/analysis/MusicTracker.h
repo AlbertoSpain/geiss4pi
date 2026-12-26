@@ -23,6 +23,9 @@ public:
         float bpm = 0.f;
         bool locked = false; // beats come from the tempo grid, not raw onsets
 
+        uint32_t hitCount = 0;   // an attack that stands out from the usual beat
+        float hitStrength = 0.f; // by how much, 0..1
+
         uint32_t dropCount = 0;    // bass slammed back in after a breakdown
         uint32_t sectionCount = 0; // the sound changed character
         bool breakdown = false;    // the bass has been gone for a while
@@ -39,6 +42,7 @@ private:
     void updateTempo();
     void updatePhase();
     void fireBeat(float strength);
+    void updateHits(float flux);
     void updateStructure(const std::array<float, kBands>& logMag, float low, float total);
     float combAt(const std::vector<float>& env, double age) const;
 
@@ -53,6 +57,9 @@ private:
     float envMean_ = 0.f, envPower_ = 1e-6f;
     float lowMean_ = 0.f, lowPower_ = 1e-6f;
     float lowFluxPeak_ = 1e-3f;
+    float hitRef_ = 0.f;    // how hard this song normally hits, per half second
+    float hitWindow_ = 0.f; // hardest attack in the current half second
+    int hitHops_ = 0, sinceHit_ = 0;
     float lowHit_ = 0.f; // recent bass onset, decays within ~a sixteenth
 
     std::vector<float> acf_;

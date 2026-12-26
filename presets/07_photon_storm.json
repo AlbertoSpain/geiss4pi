@@ -4,7 +4,7 @@
   "effect": "particles",
   "density": 0.65,
   "intensity": 0.9,
-  "ambient": 0.24,
+  "ambient": 0.1,
   "mirror": "off",
   "warp": {"zoom": 0.991, "rotate": 0.0, "swirl": 0.0, "wobble": 0.3, "wobble_speed": 0.0},
   "feedback": 0.9,
@@ -14,7 +14,7 @@
   "audio_mod": {"bass_to_zoom": 0.15, "treble_to_brightness": 0.0},
   "overlays": {
     "burst": {"enabled": true, "count": 32, "speed": 0.55},
-    "starfield": {"enabled": false, "count": 90, "speed": 0.8}
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8}
   },
   "per_frame": {
     "density": "base + 0.12 * sin(time * 0.09) + 0.1 * bass",

@@ -34,7 +34,8 @@ public:
     const std::string& lastMood() const { return lastMood_.mood; }
 
 private:
-    void changeScene(float intensity, float spread, float transitionS, const char* reason,
+    // newColors: take the new preset's palette instead of carrying the current one.
+    void changeScene(bool newColors, float intensity, float spread, float transitionS, const char* reason,
                      const MusicalState& music);
     int pickPreset(float intensity, float spread) const;
 

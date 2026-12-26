@@ -338,7 +338,7 @@ int runMusicSelfTest() {
     Director director(scene);
     EventLatch latch;
 
-    int failures = 0, beats = 0, beatsOff = 0, drops = 0;
+    int failures = 0, beats = 0, beatsOff = 0, drops = 0, hits = 0;
     auto fail = [&failures](const char* what, double t) {
         std::printf("selftest music: FAIL %s at %.2fs\n", what, t);
         ++failures;
@@ -365,6 +365,7 @@ int runMusicSelfTest() {
             double phase = std::fmod(t, 60.0 / kBpm);
             if (phase > 0.12 && phase < 60.0 / kBpm - 0.05) ++beatsOff;
         }
+        if (m.hit && t > 8.0) ++hits;
         if (m.drop) {
             ++drops;
             if (inCycle > 0.35) fail("drop detected away from the real one", t);
@@ -380,6 +381,8 @@ int runMusicSelfTest() {
     if (std::abs(beats - expectedBeats) > 3) fail("beats missing or doubled", t);
     if (beatsOff > beats / 20) fail("beats off the grid", t);
     if (drops != kCycles) fail("wrong number of drops", t);
+    // The drops stand out; the steady kick in between must not.
+    if (hits < kCycles || hits > 2 * kCycles) fail("wrong number of standout hits", t);
     if (failures == 0) std::printf("selftest music: PASS (%d beats, %d drops)\n", beats, drops);
     return failures == 0 ? 0 : 1;
 }
@@ -746,6 +749,21 @@ int main(int argc, char** argv) {
     }
 #endif
     {
+        // Dims the visuals only; menu and HUD stay readable.
+        MenuItem brightnessItem;
+        brightnessItem.label = "Brightness";
+        brightnessItem.options = {"40%", "55%", "70%", "85%", "100%"};
+        config.brightnessPercent = std::clamp(config.brightnessPercent, 40, 100);
+        brightnessItem.selected = (config.brightnessPercent - 40 + 7) / 15;
+        renderer.setBrightness(static_cast<float>(config.brightnessPercent) / 100.f);
+        brightnessItem.onChange = [&renderer, &config, &configPath](int idx) {
+            config.brightnessPercent = 40 + idx * 15;
+            renderer.setBrightness(static_cast<float>(config.brightnessPercent) / 100.f);
+            config.save(configPath);
+        };
+        menuItems.push_back(brightnessItem);
+    }
+    {
         // Internal render resolution (docs/workplan.md#A3): the main lever
         // when the Pi struggles (frame pacing, or HDMI audio xruns under GPU
         // load -- image/README.md#troubleshooting). Applied live: the
@@ -1044,8 +1062,9 @@ int main(int argc, char** argv) {
                 hudTimer = 0.f;
                 const RenderParams& rp = scene.renderParams();
                 char buf1[128], buf2[128];
-                std::snprintf(buf1, sizeof(buf1), "geiss4pi | preset: %s | effect: %s",
-                              scene.activePresetName().c_str(), effectTypeName(static_cast<EffectType>(rp.effect)));
+                std::snprintf(buf1, sizeof(buf1), "geiss4pi | preset: %s | effect: %s%s",
+                              scene.activePresetName().c_str(), effectTypeName(static_cast<EffectType>(rp.effect)),
+                              scene.hasOverrides() ? " | manual changes on (R resets)" : "");
                 std::snprintf(buf2, sizeof(buf2),
                               "bpm: %5.1f  beat %d/4  drive: %.2f  %s  auto: %s  fps: %.0f (%.1f ms)", music.bpm,
                               music.beatInBar + 1, music.drive,

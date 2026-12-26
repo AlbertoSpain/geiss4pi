@@ -4,7 +4,7 @@
   "effect": "warp_feedback",
   "density": 0.6,
   "intensity": 0.55,
-  "ambient": 0.26,
+  "ambient": 0.12,
   "mirror": "off",
   "warp": {"zoom": 0.988, "rotate": 0.004, "swirl": 0.12, "wobble": 0.3, "wobble_speed": 0.6},
   "feedback": 0.962,
@@ -13,7 +13,7 @@
   "beat": {"flash": 0.04, "zoom_kick": 0.015, "rotate_kick": 0.0, "decay": 5.0},
   "audio_mod": {"bass_to_zoom": 0.5, "treble_to_brightness": 0.35},
   "overlays": {
-    "starfield": {"enabled": true, "count": 100, "speed": 0.75}
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8}
   },
   "per_frame": {
     "zoom": "base - 0.006 * bass",

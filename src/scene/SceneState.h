@@ -104,10 +104,12 @@ public:
         drive_ = drive;
         tension_ = tension;
     }
+    // Keep the next preset in the current colors, so consecutive scenes read as
+    // one journey; released by the next change without it.
+    void holdPalette(bool hold);
     // One-off hit for a drop or a new section: flash, picture punch, burst.
     void accent(float strength);
-    // Small twist inside a scene at a phrase boundary: turn the other way, move
-    // along the palette.
+    // Small shift along the palette at a phrase boundary.
     void evolve();
 
     // Global animation pace (Config::motionSpeed): scales per-frame warp
@@ -123,6 +125,11 @@ public:
     const std::string& activePresetName() const { return presets_[activeIndex_].name; }
     size_t presetCount() const { return presets_.size(); }
     std::vector<std::string> presetNames() const;
+    // Any live keyboard change still in effect (R clears them).
+    bool hasOverrides() const {
+        return zoomOffset_ != 0.f || rotateOffset_ != 0.f || feedbackOffset_ != 0.f || densityOffset_ != 0.f ||
+               paletteOverride_ >= 0 || waveformOverride_ >= 0 || effectOverride_ >= 0 || mirrorOverride_ >= 0;
+    }
     float presetIntensity(int index) const { return presets_[static_cast<size_t>(index)].intensity; }
     int findPresetByName(const std::string& name) const;
 
@@ -153,7 +160,8 @@ private:
     float moodPace_ = 1.f;
     float accent_ = 0.f; // decaying hit
     bool accentFired_ = false;
-    float spin_ = 1.f, spinTarget_ = 1.f; // rotation direction, eased
+    float bass_ = 0.f;          // smoothed: the raw band jumps on every kick
+    int directorPalette_ = -1;  // palette carried over between scenes
     float paletteShift_ = 0.f;            // palette distance still to travel
 
     RenderParams params_{};

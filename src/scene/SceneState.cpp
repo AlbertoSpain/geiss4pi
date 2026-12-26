@@ -70,9 +70,10 @@ void SceneState::accent(float strength) {
     accentFired_ = true;
 }
 
-void SceneState::evolve() {
-    spinTarget_ = -spinTarget_;
-    paletteShift_ += 0.17f;
+void SceneState::evolve() { paletteShift_ += 0.1f; }
+
+void SceneState::holdPalette(bool hold) {
+    directorPalette_ = hold ? params_.paletteIndex : -1;
 }
 
 void SceneState::triggerFlash() { flashThisFrame_ = 1.f; }
@@ -130,19 +131,21 @@ void SceneState::update(float dt, const MusicalState& music) {
     float paceTarget = 0.7f + 0.45f * drive_ + 0.7f * tension_;
     moodPace_ += (1.f - std::exp(-dt / 0.6f)) * (paceTarget - moodPace_);
     accent_ *= std::exp(-5.f * dt);
-    spin_ += (1.f - std::exp(-dt / 0.35f)) * (spinTarget_ - spin_);
+    bass_ += (1.f - std::exp(-dt / 0.2f)) * (music.bass - bass_);
     time_ += dt * pace(); // per-frame equations see time at the scene's pace
 
     // Beat impulse first: per-frame equations read it as `beat`.
     // Kicked to 1 on beat detection, exponentially decayed otherwise.
     float decay = lerp(from.beat.decay, to.beat.decay, t);
     beatImpulse_ *= std::exp(-decay * dt);
-    // A beat the drums don't play (breakdown, intro) only nudges the picture.
+    // The steady beat is a gentle pulse; the big moves are kept for hits that
+    // stand out, or a plain kick drum would shake the picture all night.
     if (music.beat) {
-        float hit = 0.35f + 0.65f * music.beatStrength;
-        if (music.beatInBar == 0 && music.locked) hit += 0.2f;
-        beatImpulse_ = std::max(beatImpulse_, std::min(hit, 1.f));
+        float pulse = 0.25f + 0.2f * music.beatStrength;
+        if (music.beatInBar == 0 && music.locked) pulse += 0.08f;
+        beatImpulse_ = std::max(beatImpulse_, pulse);
     }
+    if (music.hit) beatImpulse_ = std::max(beatImpulse_, 0.65f + 0.35f * music.hitStrength);
     if (accentFired_) beatImpulse_ = 1.f;
 
     // Per-frame equations (preset schema v4): each side of the transition is
@@ -152,7 +155,7 @@ void SceneState::update(float dt, const MusicalState& music) {
     ExprContext ctx;
     ctx.time = time_;
     ctx.dt = dt;
-    ctx.bass = music.bass;
+    ctx.bass = bass_;
     ctx.mid = music.mid;
     ctx.treb = music.treble;
     ctx.energy = music.energy;
@@ -209,18 +212,17 @@ void SceneState::update(float dt, const MusicalState& music) {
     // at (so a 45 fps Pi and a 120 Hz desktop drift at the same real-time
     // rate) and scaled by the global pace. zoom is a per-frame multiplier, so
     // its *deviation from 1* is what scales.
-    // The flow surges on each beat and eases off until the next: at a constant
-    // speed the motion is all there, but nothing in it follows the music.
-    float surge = 0.4f + 1.5f * beatImpulse_ * beatImpulse_;
+    // A steady cruise that surges on hits.
+    float surge = 0.8f + 1.3f * beatImpulse_ * beatImpulse_;
     float frameScale = dt * 60.f * pace() * surge;
     // Bass speeds up the preset's own drift and beats push outward (zoom < 1).
     // Both used to be *added* to zoom, which sucked the picture into the center
     // on every bass note and left the screen black around it.
-    float drift = (zoom + zoomOffset_ - 1.f) * (1.f + 2.f * bassToZoom * music.bass);
+    float drift = (zoom + zoomOffset_ - 1.f) * (1.f + 2.f * bassToZoom * bass_);
     drift -= zoomKick + 0.02f * accent_;
     params_.zoom = 1.f + std::clamp(drift, -0.05f, 0.03f) * frameScale;
-    params_.rotate = (rotate * spin_ + rotateOffset_ + rotateKick * spin_) * frameScale;
-    params_.swirl = swirl * spin_ * frameScale; // accumulates per frame like rotate (ang += rotate + swirl*r)
+    params_.rotate = (rotate + rotateOffset_ + rotateKick) * frameScale;
+    params_.swirl = swirl * frameScale; // accumulates per frame like rotate (ang += rotate + swirl*r)
     params_.wobble = wobble;
     params_.wobbleSpeed = wobbleSpeed;
     params_.feedback = std::clamp(feedback + feedbackOffset_, 0.0f, 0.995f);
@@ -229,8 +231,10 @@ void SceneState::update(float dt, const MusicalState& music) {
     params_.waveformAmplitude = amplitude;
     params_.waveformThickness = thickness;
     params_.waveformScale = waveScale;
-    params_.waveformBrightness = (brightness + trebleToBrightness * music.treble) * (0.65f + 0.5f * beatImpulse_);
-    params_.paletteIndex = paletteOverride_ >= 0 ? paletteOverride_ : paletteIndexFromName(to.palette.name);
+    params_.waveformBrightness = (brightness + trebleToBrightness * music.treble) * (0.8f + 0.4f * beatImpulse_);
+    params_.paletteIndex = paletteOverride_ >= 0   ? paletteOverride_
+                           : directorPalette_ >= 0 ? directorPalette_
+                                                   : paletteIndexFromName(to.palette.name);
     params_.paletteCyclePhase = paletteCyclePhase_;
     params_.flash = std::clamp(flashAmount + flashThisFrame_ + 0.35f * accent_ * accent_, 0.f, 1.f);
     params_.punch = 0.03f * beatImpulse_ * beatImpulse_ + 0.05f * accent_;
@@ -268,7 +272,7 @@ void SceneState::update(float dt, const MusicalState& music) {
     params_.starCount = to.overlays.starfield.count;
     params_.starSpeed = lerp(from.overlays.starfield.speed, to.overlays.starfield.speed, t);
 
-    params_.bass = music.bass;
+    params_.bass = bass_;
     params_.mid = music.mid;
     params_.treble = music.treble;
     params_.energy = music.energy;

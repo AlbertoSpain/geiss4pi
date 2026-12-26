@@ -14,7 +14,7 @@ and steer the effects live with a keyboard — like a game, or like a VJ instrum
   <a href="media/demo.mp4"><img src="media/demo.webp" alt="geiss4pi winding up through a build-up and cutting to a new scene on the drop" width="800"></a>
 </p>
 
-<p align="center"><b><a href="media/demo.mp4">▶ Watch the full demo with sound</a></b> (42 s, 10 MB)</p>
+<p align="center"><b><a href="media/demo.mp4">▶ Watch the full demo with sound</a></b> (42 s, 9 MB)</p>
 
 Rendered by the engine at the Pi's default settings (720p, medium quality, 30 fps), with
 the auto director choosing every scene by ear.

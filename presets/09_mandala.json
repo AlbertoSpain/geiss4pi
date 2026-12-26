@@ -4,7 +4,7 @@
   "effect": "tunnel",
   "density": 0.45,
   "intensity": 0.45,
-  "ambient": 0.14,
+  "ambient": 0.08,
   "mirror": "kaleidoscope",
   "warp": {
     "zoom": 0.992,
@@ -30,6 +30,7 @@
     "treble_to_brightness": 0.0
   },
   "overlays": {
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8},
     "chasers": {
       "enabled": true,
       "count": 12,

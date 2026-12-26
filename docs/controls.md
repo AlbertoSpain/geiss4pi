@@ -15,7 +15,7 @@ touching the rest of the system.
 | `Space` | Random preset |
 | `↑` / `↓` | Zoom bias out / in |
 | `←` / `→` | Rotation bias counter/clockwise |
-| `W` / `S` | Feedback (trail length) up / down |
+| `W` / `S` | Trail length up / down (longer trails = fuller, brighter screen) |
 | `F` | Flash (manual beat impulse) |
 | `C` | Cycle palette |
 | `V` | Cycle waveform mode (line / circle / dots / none) |
@@ -27,6 +27,16 @@ touching the rest of the system.
 | `Tab` | Toggle on-screen HUD (off by default -- see below) |
 | `Esc` | Open configuration menu |
 | `Shift`+`Q` | Quit (plain `Q` does nothing, so a slip can't end a session). On the appliance, bring it back with `sudo systemctl start geiss4pi` or a reboot |
+
+### Too bright, or it looks odd?
+
+Live changes survive scene changes, so a key pressed by accident stays with you. Press
+**`R`** to go back to the presets as designed; the `Tab` HUD says *manual changes on*
+while any is active, and a restart clears them too. The keys that add light are `W`
+(longer trails), `]` (more on screen) and `V` (the *dots* wave is the heaviest).
+
+For overall light there is **Brightness** in the `Esc` menu (40-100%): it dims the visuals
+only, applies live and is remembered.
 
 Holding an arrow key accumulates the bias; `R` clears it. Manual density/palette/effect/
 mirror overrides persist until `R` is pressed; the director's own density modulation still
@@ -55,7 +65,7 @@ Current menu items: **Audio Output** (HDMI / Jack / Both, Linux only), **Volume*
 and the phone's own volume stacks on top via AVRCP), **Quality** (Low / Medium /
 High internal render resolution, applied live and persisted; the main lever when the
 Pi struggles — the upscale is always a soft bilinear blur, never visible pixels),
-**Auto Director** (Off / On), **Scene Change** (Music / Max 10-60s: what makes the Auto
+**Brightness** (40%-100%, visuals only), **Auto Director** (Off / On), **Scene Change** (Music / Max 10-60s: what makes the Auto
 Director change scene; *Music* leaves it to drops, sections and phrases, a time adds a
 ceiling for stretches where nothing happens), **Motion Speed** (40%-130%; a global pace multiplier over every motion
 source -- warp drift, shader animation, overlays, palette cycling -- without changing

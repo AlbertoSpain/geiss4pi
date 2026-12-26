@@ -13,7 +13,7 @@ Published by the analysis module every ~12 ms:
 levels:     bass, mid, treble, energy (0..1), drive (slow loudness vs. this song)
 rhythm:     bpm, beat grid position (beatInBar 0..3), beatStrength, locked
 structure:  breakdown (bool), tension (0..1, build-up)
-events:     beatCount, barCount, dropCount, sectionCount
+events:     beatCount, barCount, hitCount, dropCount, sectionCount
 ```
 
 Events are counters, not flags: a state lives ~12 ms and a frame on the Pi 33 ms, so
@@ -29,6 +29,9 @@ per-frame `beat` / `bar` / `drop` / `section` booleans on the reading side.
 - **Phase and downbeat**: the kick decides which pulse is the beat, the attack before it
   decides exactly when; the bar starts where bass hits and chord changes pile up (4/4
   assumed). A drop re-anchors the bar.
+- **Hits**: attacks clearly harder than what the song has got us used to. A steady kick
+  never qualifies, however loud; accents, fills and drops do. Beats only pulse the picture
+  gently, hits make it jump.
 - **Breakdown / drop**: bass well below what this song has been doing for over a second is
   a breakdown; a real bass hit after at least 3 s of it is the drop. Rising highs in
   between are `tension`.
@@ -65,9 +68,11 @@ Latency: milliseconds. No network, no models. Implemented in `src/director/Direc
 | Bass drops out | melts over a bar into a calm scene, so the drop has something to contrast with |
 | Build-up | speeds the motion up with `tension` |
 | New section | changes on the beat or the next downbeat |
-| Every 4 bars | small twist inside the scene: turns the other way, moves along the palette |
+| Every 4 bars | small shift along the palette |
 | 8 bars of the same (16 if quiet) | moves on, on the downbeat |
 
+- **One journey**: scenes share the black background and the same starfield, and keep the
+  current colors when they change. Only a drop or a new section brings a new palette.
 - **Scene choice**: presets carry an `intensity` (docs/presets.md); the pick is random but
   weighted towards the ones that suit the moment, and never one of the last three.
 - **Scene Change** menu setting: *Music* follows the table; *Max 10-60 s* replaces only

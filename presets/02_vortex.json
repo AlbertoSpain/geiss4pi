@@ -4,7 +4,7 @@
   "effect": "warp_feedback",
   "density": 0.7,
   "intensity": 0.75,
-  "ambient": 0.22,
+  "ambient": 0.08,
   "mirror": "kaleidoscope",
   "warp": {"zoom": 0.99, "rotate": 0.015, "swirl": 0.8, "wobble": 0.1, "wobble_speed": 0.5},
   "feedback": 0.96,
@@ -14,7 +14,7 @@
   "audio_mod": {"bass_to_zoom": 0.5, "treble_to_brightness": 0.3},
   "overlays": {
     "chasers": {"enabled": true, "count": 8, "radius": 0.3},
-    "starfield": {"enabled": true, "count": 100, "speed": 0.8}
+    "starfield": {"enabled": true, "count": 110, "speed": 0.8}
   },
   "per_frame": {
     "swirl": "base * (0.75 + 0.35 * sin(time * 0.11))",

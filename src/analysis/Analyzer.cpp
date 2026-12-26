@@ -148,6 +148,8 @@ void Analyzer::processWindow(const std::vector<float>& window) {
     s.dropCount = t.dropCount;
     s.sectionCount = t.sectionCount;
     s.beatStrength = t.beatStrength;
+    s.hitCount = t.hitCount;
+    s.hitStrength = t.hitStrength;
     s.beatInBar = t.beatInBar;
     s.locked = t.locked;
     s.breakdown = t.breakdown;
