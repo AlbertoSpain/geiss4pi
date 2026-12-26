@@ -59,7 +59,8 @@ menu's **Update From Repo** action runs `image/self-update.sh` (`git pull`
 (`image/geiss4pi-sudoers`) — no SSH, no typing beyond confirming the menu
 item. Usage: plug Ethernet in, open the menu, confirm, unplug once the
 engine restarts itself (or the Pi reboots, if the update changed the audio
-configuration). The visualizer keeps running while the update builds.
+configuration). Building takes several minutes on a Pi 3; the visualizer keeps
+running meanwhile and the menu row shows the progress, or which step failed.
 
 ## Audio routing model
 

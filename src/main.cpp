@@ -28,6 +28,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -83,6 +85,66 @@ std::string btPairingStatus(const std::string& helper) {
     }
     return cached;
 }
+
+// Menu text for the self-update (image/self-update.sh), which runs detached for
+// several minutes: without this, working, done and failed all look the same.
+class UpdateStatus {
+public:
+    void start() {
+        pressed_ = true;
+        pressedAt_ = std::chrono::steady_clock::now();
+        pressedFileTime_ = fs::file_time_type::clock::now() - std::chrono::seconds(1);
+        lastPoll_ = {};
+        std::system("sudo -n /opt/geiss4pi/self-update.sh >/dev/null 2>&1 &");
+    }
+
+    std::string text() {
+        auto now = std::chrono::steady_clock::now();
+        if (now - lastPoll_ < std::chrono::milliseconds(500)) return cached_;
+        lastPoll_ = now;
+        cached_ = read(now);
+        return cached_;
+    }
+
+private:
+    std::string read(std::chrono::steady_clock::time_point now) {
+        static const char* kStatusFile = "/run/geiss4pi-update-status";
+        std::error_code ec;
+        auto written = fs::last_write_time(kStatusFile, ec);
+        if (pressed_ && (ec || written < pressedFileTime_)) { // nothing from this run yet
+            return now - pressedAt_ < std::chrono::seconds(15) ? "Starting..." : "Could not start";
+        }
+        std::string stage, detail;
+        std::ifstream(kStatusFile) >> stage >> detail;
+        if (stage == "download") return "Downloading...";
+        if (stage == "build") return "Building " + buildPercent();
+        if (stage == "install") return "Installing...";
+        if (stage == "current") return "Already up to date";
+        if (stage == "done") return "Updated";
+        if (stage == "failed") return "Failed (" + detail + ")";
+        return {};
+    }
+
+    // Latest "[ 45%]" that make printed into the update log.
+    static std::string buildPercent() {
+        std::ifstream log("/opt/geiss4pi/update.log", std::ios::ate);
+        if (!log) return "...";
+        auto size = static_cast<std::streamoff>(log.tellg());
+        log.seekg(std::max<std::streamoff>(0, size - 4096));
+        std::string tail((std::istreambuf_iterator<char>(log)), {});
+        tail.erase(0, std::min(tail.rfind("=== geiss4pi"), tail.size())); // not the previous run's
+        size_t end = tail.rfind("%]");
+        size_t begin = end == std::string::npos ? end : tail.rfind('[', end);
+        if (begin == std::string::npos) return "...";
+        int percent = std::atoi(tail.c_str() + begin + 1);
+        return std::to_string(percent) + "%";
+    }
+
+    bool pressed_ = false;
+    std::chrono::steady_clock::time_point pressedAt_, lastPoll_;
+    fs::file_time_type pressedFileTime_;
+    std::string cached_;
+};
 
 } // namespace
 #endif
@@ -790,13 +852,13 @@ int main(int argc, char** argv) {
         // no configuration needed), pick this, confirm, unplug once the
         // engine restarts itself (or the Pi reboots) -- no SSH, no typing
         // beyond Enter. Runs image/self-update.sh (git pull + rebuild +
-        // reinstall) via the sudoers whitelist; progress is logged to /opt/geiss4pi/update.log,
-        // not surfaced in the UI yet (this is the first, internal cut).
+        // reinstall) via the sudoers whitelist; the row shows how it's going
+        // and the details are logged to /opt/geiss4pi/update.log.
+        static UpdateStatus updateStatus;
         MenuItem updateItem;
         updateItem.label = "Update From Repo";
-        updateItem.onConfirm = []() {
-            std::system("sudo -n /opt/geiss4pi/self-update.sh >/dev/null 2>&1 &");
-        };
+        updateItem.onConfirm = []() { updateStatus.start(); };
+        updateItem.statusProvider = []() { return updateStatus.text(); };
         menuItems.push_back(updateItem);
     }
     {

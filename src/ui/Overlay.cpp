@@ -288,6 +288,16 @@ void Overlay::renderMenu(TextRenderer& text, int screenW, int screenH) {
         text.draw(item.label, cardX + 34.f * s, textY, sel ? 1.f : 0.72f, sel ? 1.f : 0.74f,
                   sel ? 1.f : 0.80f, screenW, screenH, FontSize::Body);
 
+        if (item.statusProvider) {
+            std::string status = item.statusProvider();
+            int vw = 0, vh = 0;
+            text.measure(status, vw, vh, FontSize::Body);
+            if (!status.empty()) {
+                text.draw(status, cardX + cardW - 34.f * s - static_cast<float>(vw), textY, 0.95f, 0.75f,
+                          0.35f, screenW, screenH, FontSize::Body);
+            }
+        }
+
         if (!item.options.empty()) {
             // Value right-aligned; chevrons only on the selected row, hinting
             // that Left/Right cycles it (EmulationStation-style).

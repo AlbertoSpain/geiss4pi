@@ -17,6 +17,9 @@ struct MenuItem {
     int selected = 0;
     std::function<void(int)> onChange;
     std::function<void()> onConfirm;
+    // Optional live text on the right of an action row, polled every frame
+    // while the menu is open (throttle anything expensive). Empty = nothing.
+    std::function<std::string()> statusProvider;
 };
 
 // A single step of the first-boot setup wizard. Either a pure info screen

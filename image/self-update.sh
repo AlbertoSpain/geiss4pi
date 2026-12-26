@@ -15,6 +15,7 @@ set -eu
 SRC=$(cat /opt/geiss4pi/src-path 2>/dev/null || echo /opt/geiss4pi-src)
 LOG=/opt/geiss4pi/update.log
 REBOOT_FLAG=/run/geiss4pi-reboot-required # written by install.sh
+DONE_COMMIT=/opt/geiss4pi/updated-commit  # last one this script fully installed
 
 # Launched from the menu we live in geiss4pi.service's cgroup, and install.sh
 # stops that service to swap the binary -- systemd would kill this script along
@@ -28,8 +29,14 @@ if [ -z "${GEISS4PI_UPDATE_DETACHED:-}" ]; then
         --property=Nice=15 --property=IOSchedulingClass=idle "$0"
 fi
 
-# Whatever fails, never leave the visualizer stopped (no-op if it's running).
-trap 'systemctl start geiss4pi.service' EXIT
+# Shown next to the menu item (src/main.cpp, UpdateStatus).
+STAGE=start
+status() { echo "$1" > /run/geiss4pi-update-status; }
+stage() { STAGE=$1; status "$1"; }
+
+# Whatever fails, say so and never leave the visualizer stopped (starting it is
+# a no-op if it's running).
+trap '[ $? = 0 ] || status "failed $STAGE"; systemctl start geiss4pi.service' EXIT
 
 {
     echo "=== geiss4pi self-update: $(date) ==="
@@ -37,11 +44,22 @@ trap 'systemctl start geiss4pi.service' EXIT
     # operate on a repo owned by another uid ("detected dubious ownership in
     # repository"), and build artifacts should stay owned by that user.
     OWNER=$(stat -c %U "$SRC")
-    su "$OWNER" -s /bin/sh -c "cd '$SRC' && git pull --ff-only"
+    stage download
+    su "$OWNER" -s /bin/sh -c "cd '$SRC' && GIT_TERMINAL_PROMPT=0 git pull --ff-only"
+    HEAD=$(su "$OWNER" -s /bin/sh -c "git -C '$SRC' rev-parse HEAD")
+    if [ "$HEAD" = "$(cat "$DONE_COMMIT" 2>/dev/null || true)" ]; then
+        echo "Already up to date ($HEAD)"
+        status current
+        exit 0
+    fi
+    stage build
     # -j2, not nproc: a compiler process peaks at ~330 MB, and four of them don't
     # fit in the Pi 3B+'s 1 GB next to the running visualizer and audio stack.
     su "$OWNER" -s /bin/sh -c "cmake --build '$SRC/build' -j2"
+    stage install
     "$SRC/image/install.sh"
+    echo "$HEAD" > "$DONE_COMMIT"
+    status done
     echo "=== geiss4pi self-update finished: $(date) ==="
     if [ -e "$REBOOT_FLAG" ]; then
         echo "Audio config changed -- rebooting to apply it"
